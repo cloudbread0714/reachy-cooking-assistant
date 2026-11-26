@@ -1,0 +1,77 @@
+"""rag/search.py 및 tools/recipes.py 단위 테스트."""
+
+from __future__ import annotations
+
+import pytest
+
+from rag import search
+from tools import ingredients, recipes
+
+
+def test_find_by_name_exact_compact_and_slug() -> None:
+    exact = search.find_by_name("알리오 올리오")
+    assert exact is not None
+    assert exact["name"] == "알리오 올리오"
+
+    compact = search.find_by_name("알리오올리오")
+    assert compact is not None
+    assert compact["name"] == "알리오 올리오"
+
+    slug = search.find_by_name("aglio-olio")
+    assert slug is not None
+    assert slug["name"] == "알리오 올리오"
+
+    assert search.find_by_name("존재하지않는요리") is None
+
+
+def test_search_recipes_ranks_by_ingredient_overlap() -> None:
+    results = search.search_recipes(["바나나", "계란"], top_k=3)
+    assert len(results) >= 1
+    assert results[0]["name"] == "바나나 팬케이크"
+    assert results[0]["missing_ingredients"] == []
+
+
+def test_search_recipes_filters_by_korean_query() -> None:
+    results = search.search_recipes(
+        ["김치", "돼지고기", "두부", "바나나", "계란"],
+        query="매운 거",
+        top_k=3,
+    )
+    assert len(results) >= 1
+    names = [r["name"] for r in results]
+    assert "바나나 팬케이크" not in names
+    assert any("김치" in n or "제육" in n or "순두부" in n for n in names)
+
+
+def test_recommend_recipe_empty_fridge_returns_sad(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ingredients, "load", lambda: [])
+
+    res = recipes.recommend_recipe({})
+    assert res.emotion == "sad"
+    assert res.say is not None and "재료" in res.say
+
+
+def test_recommend_recipe_no_matching_recipe_returns_sad(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ingredients, "load", lambda: [{"name": "수박", "expiry": None}])
+
+    res = recipes.recommend_recipe({})
+    assert res.emotion == "sad"
+    assert res.say is not None and "못 찾았어" in res.say
+
+
+def test_recommend_recipe_returns_up_to_three_with_curious(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        ingredients,
+        "load",
+        lambda: [
+            {"name": "김치", "expiry": None},
+            {"name": "돼지고기", "expiry": None},
+            {"name": "두부", "expiry": None},
+            {"name": "계란", "expiry": None},
+        ],
+    )
+
+    res = recipes.recommend_recipe({"query": "매운 거"})
+    assert res.emotion == "curious"
+    assert res.say is not None
+    assert "추천할게" in res.say
