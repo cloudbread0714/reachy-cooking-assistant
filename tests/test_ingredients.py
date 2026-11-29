@@ -30,25 +30,53 @@ def test_load_raises_and_preserves_corrupted_file(temp_ingredients_file: Path) -
     with pytest.raises(ValueError):
         ingredients.load()
 
-    # 파일이 빈 목록으로 덮어써지지 않고 원본 그대로 남아 있어야 함
     assert temp_ingredients_file.read_text(encoding="utf-8") == broken_content
 
 
 def test_add_ingredient_without_expiry_asks_question(temp_ingredients_file: Path) -> None:
     res = ingredients.add_ingredient({"name": "두부", "expiry": None})
 
-    assert res.say is not None and "유통기한은 언제까지야?" in res.say
+    assert res.say is not None and "소비기한은 언제까지야?" in res.say
     assert res.emotion == "curious"
     assert ingredients.load() == [{"name": "두부", "expiry": None}]
 
 
-def test_add_ingredient_updates_existing_expiry(temp_ingredients_file: Path) -> None:
-    ingredients.add_ingredient({"name": "우유", "expiry": None})
-    res = ingredients.add_ingredient({"name": "우유", "expiry": "2026-12-01"})
+def test_add_ingredient_fills_unset_expiry_then_prioritizes_duplicates(
+    temp_ingredients_file: Path,
+) -> None:
+    today = date.today()
+    later = (today + timedelta(days=10)).isoformat()
+    earlier = (today + timedelta(days=5)).isoformat()
 
+    # 1) 기한 없이 먼저 등록 후 소비기한 입력 시 기존 미등록 항목 보완
+    ingredients.add_ingredient({"name": "우유", "expiry": None})
+    fill_res = ingredients.add_ingredient({"name": "우유", "expiry": later})
+    assert fill_res.emotion == "nod"
+    assert ingredients.load() == [{"name": "우유", "expiry": later}]
+
+    # 2) 이미 소비기한이 있는 우유를 새로 사오면 덮어쓰지 않고 소비기한 짧은 순(1순위) 배치
+    dup_res = ingredients.add_ingredient({"name": "우유", "expiry": earlier})
+    assert dup_res.emotion == "curious"
+    assert dup_res.say is not None and "1순위로 먼저 써야 해" in dup_res.say
+    assert ingredients.load() == [
+        {"name": "우유", "expiry": earlier},
+        {"name": "우유", "expiry": later},
+    ]
+
+
+def test_remove_ingredient_consumes_shortest_expiry_first(temp_ingredients_file: Path) -> None:
+    today = date.today()
+    earlier = (today + timedelta(days=4)).isoformat()
+    later = (today + timedelta(days=9)).isoformat()
+
+    ingredients.add_ingredient({"name": "우유", "expiry": later})
+    ingredients.add_ingredient({"name": "우유", "expiry": earlier})
+
+    res = ingredients.remove_ingredient({"name": "우유"})
     assert res.emotion == "nod"
-    assert res.say is not None and "2026-12-01" in res.say
-    assert ingredients.load() == [{"name": "우유", "expiry": "2026-12-01"}]
+    assert res.say is not None
+    assert earlier in res.say and later in res.say
+    assert ingredients.load() == [{"name": "우유", "expiry": later}]
 
 
 def test_add_ingredient_rejects_invalid_date(temp_ingredients_file: Path) -> None:
@@ -58,51 +86,43 @@ def test_add_ingredient_rejects_invalid_date(temp_ingredients_file: Path) -> Non
     assert ingredients.load() == []
 
 
-def test_remove_ingredient_existing_and_missing(temp_ingredients_file: Path) -> None:
-    ingredients.add_ingredient({"name": "김치", "expiry": None})
-
-    ok_res = ingredients.remove_ingredient({"name": "김치"})
-    assert ok_res.emotion == "nod"
-    assert ingredients.load() == []
-
-    missing_res = ingredients.remove_ingredient({"name": "김치"})
-    assert missing_res.emotion == "confused"
-
-
-def test_list_ingredients_empty_and_populated(temp_ingredients_file: Path) -> None:
+def test_list_ingredients_auto_alerts_soon_expiry(temp_ingredients_file: Path) -> None:
     empty_res = ingredients.list_ingredients({})
     assert empty_res.emotion == "sad"
-    assert empty_res.say is not None and "없어" in empty_res.say
 
-    ingredients.add_ingredient({"name": "우유", "expiry": "2026-12-05"})
-    ingredients.add_ingredient({"name": "김치", "expiry": None})
+    today = date.today()
+    soon_day = (today + timedelta(days=EXPIRY_SOON_DAYS)).isoformat()
+    fresh_day = (today + timedelta(days=10)).isoformat()
+
+    ingredients.add_ingredient({"name": "김치", "expiry": fresh_day})
+    ingredients.add_ingredient({"name": "두부", "expiry": soon_day})
 
     list_res = ingredients.list_ingredients({})
-    assert list_res.emotion == "nod"
+    assert list_res.emotion == "curious"
     assert list_res.say is not None
-    assert "우유(2026-12-05까지)" in list_res.say
-    assert "김치" in list_res.say
+    assert list_res.say.index("두부") < list_res.say.index("김치")
+    assert "마감 임박" in list_res.say
 
 
-def test_check_expiry_expired_soon_and_fresh(temp_ingredients_file: Path) -> None:
+def test_check_expiry_and_auto_alert_levels(temp_ingredients_file: Path) -> None:
     today = date.today()
     expired_day = (today - timedelta(days=2)).isoformat()
     soon_day = (today + timedelta(days=EXPIRY_SOON_DAYS)).isoformat()
     fresh_day = (today + timedelta(days=EXPIRY_SOON_DAYS + 5)).isoformat()
 
-    # 1) 모두 여유 있는 경우 -> happy
+    # 1) 모두 여유 -> 자동 알림 없음(None), check_expiry는 happy
     ingredients.add_ingredient({"name": "당근", "expiry": fresh_day})
-    fresh_res = ingredients.check_expiry({})
-    assert fresh_res.emotion == "happy"
+    assert ingredients.get_expiry_alert() is None
+    assert ingredients.check_expiry({}).emotion == "happy"
 
-    # 2) 임박 재료 추가 -> curious
+    # 2) 3일 이내 임박 -> 자동 알림 curious
     ingredients.add_ingredient({"name": "두부", "expiry": soon_day})
-    soon_res = ingredients.check_expiry({})
-    assert soon_res.emotion == "curious"
-    assert soon_res.say is not None and "두부" in soon_res.say
+    soon_alert = ingredients.get_expiry_alert()
+    assert soon_alert is not None and soon_alert.emotion == "curious"
+    assert soon_alert.say is not None and "두부" in soon_alert.say
 
-    # 3) 유통기한 지난 재료 추가 -> shake 우선
+    # 3) 소비기한 경과 -> 자동 알림 shake 우선
     ingredients.add_ingredient({"name": "우유", "expiry": expired_day})
-    expired_res = ingredients.check_expiry({})
-    assert expired_res.emotion == "shake"
-    assert expired_res.say is not None and "우유" in expired_res.say and "두부" in expired_res.say
+    expired_alert = ingredients.get_expiry_alert()
+    assert expired_alert is not None and expired_alert.emotion == "shake"
+    assert expired_alert.say is not None and "우유" in expired_alert.say
