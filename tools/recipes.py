@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-from core.schema import ToolResult
+from core.schema import EXPIRY_SOON_DAYS, ToolResult
 from rag.search import search_recipes
 from tools import ingredients
 
 
 def recommend_recipe(params: dict) -> ToolResult:
-    """가진 재료와 선택적 취향(query)을 바탕으로 레시피 2~3개를 추천한다."""
+    """가진 재료, 소비기한 마감임박 우선순위, 선택적 취향(query)을 바탕으로 레시피 2~3개를 추천한다."""
     fridge_items = ingredients.load()
-    available_names = [
-        item["name"]
+    valid_items = [
+        item
         for item in fridge_items
         if isinstance(item.get("name"), str) and item["name"].strip()
     ]
 
-    if not available_names:
+    if not valid_items:
         return ToolResult(
             say="냉장고에 등록된 재료가 없어. 재료를 먼저 알려줄래?",
             emotion="sad",
@@ -25,7 +25,7 @@ def recommend_recipe(params: dict) -> ToolResult:
     raw_query = params.get("query")
     query = raw_query.strip() if isinstance(raw_query, str) and raw_query.strip() else None
 
-    matches = search_recipes(available_names, query=query, top_k=3)
+    matches = search_recipes(valid_items, query=query, top_k=3)
     if not matches:
         if query:
             return ToolResult(
@@ -38,6 +38,9 @@ def recommend_recipe(params: dict) -> ToolResult:
         )
 
     formatted_list: list[str] = []
+    priority_entries: list[dict] = []
+    seen_priority: set[str] = set()
+
     for recipe in matches:
         matched = recipe.get("matched_ingredients") or []
         if matched:
@@ -46,8 +49,29 @@ def recommend_recipe(params: dict) -> ToolResult:
         else:
             formatted_list.append(recipe["name"])
 
+        for urgent in recipe.get("urgent_ingredients") or []:
+            u_name = urgent["name"]
+            if u_name not in seen_priority:
+                seen_priority.add(u_name)
+                priority_entries.append(urgent)
+
+    priority_entries.sort(key=lambda item: item["days_left"])
     joined = ", ".join(formatted_list)
+
+    if priority_entries:
+        top_item = priority_entries[0]
+        if top_item["days_left"] <= EXPIRY_SOON_DAYS:
+            prefix = (
+                f"소비기한이 임박한 {top_item['name']}({top_item['expiry']}까지)부터 먼저 쓰는 게 좋아! "
+            )
+        else:
+            prefix = (
+                f"소비기한이 가장 짧은 {top_item['name']}({top_item['expiry']}까지) 우선으로 쓰면 좋아! "
+            )
+    else:
+        prefix = ""
+
     return ToolResult(
-        say=f"가진 재료로 만들 수 있는 요리로 {joined} 추천할게! 뭐 만들어 볼까?",
+        say=f"{prefix}가진 재료로 만들 수 있는 요리로 {joined} 추천할게! 뭐 만들어 볼까?",
         emotion="curious",
     )

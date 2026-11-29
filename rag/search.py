@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from core.config import DATA_DIR
+from core.schema import EXPIRY_SOON_DAYS
 
 try:
     from vision.names import normalize_ingredient
@@ -125,14 +127,12 @@ def _score_query(recipe: dict[str, Any], query: str) -> float:
     optional_compact = [_compact(i) for i in recipe.get("optional", [])]
     searchable_blob = " ".join([name_compact, *tags_compact, *ingredients_compact, *optional_compact])
 
-    # '안 매운 / 순한' 요청 시 매운맛 레시피 제외
     if any(k in q_compact for k in ("안매운", "순한", "담백")):
         if any("매운" in t or "매콤" in t for t in tags_compact):
             return 0.0
 
     score = 0.0
 
-    # 1) 질의 토큰 직접 매칭 (예: "한식", "양식", "파스타", "김치")
     tokens = [
         _compact(tok)
         for tok in re.split(r"[\s,./!?]+", query)
@@ -148,14 +148,12 @@ def _score_query(recipe: dict[str, Any], query: str) -> float:
         elif any(tok in opt for opt in optional_compact):
             score += 0.25
 
-    # 2) 동의어/의도 그룹 매칭 (예: "매운 거" -> 매운맛/김치/고추장 등)
     for triggers, targets in QUERY_SYNONYM_GROUPS:
         if any(trig in q_compact for trig in triggers):
             hits = sum(1 for kw in targets if _compact(kw) in searchable_blob)
             if hits > 0:
                 score += min(0.75, 0.35 + 0.15 * hits)
 
-    # 3) 조리 시간 조건 반영
     time_min = recipe.get("time_min")
     if isinstance(time_min, int):
         if any(k in q_compact for k in ("간단", "초간단", "빠른", "금방", "15분")) and time_min <= 15:
@@ -164,23 +162,88 @@ def _score_query(recipe: dict[str, Any], query: str) -> float:
     return min(1.0, score)
 
 
+def _normalize_available(
+    available_ingredients: list[str] | list[dict[str, Any]],
+    today: date,
+) -> dict[str, dict[str, Any]]:
+    """보유 재료 목록(문자열 또는 {'name', 'expiry'} 딕셔너리)을 재료별 최단 소비기한 메타데이터로 정리한다.
+
+    소비기한이 이미 지난 재고(days_left < 0)는 조리 추천 대상에서 제외한다.
+    """
+    usable: dict[str, dict[str, Any]] = {}
+
+    for entry in available_ingredients:
+        if isinstance(entry, str):
+            if not entry.strip():
+                continue
+            name = normalize_ingredient(entry)
+            expiry_str: str | None = None
+        elif isinstance(entry, dict):
+            raw_name = entry.get("name")
+            if not isinstance(raw_name, str) or not raw_name.strip():
+                continue
+            name = normalize_ingredient(raw_name)
+            raw_exp = entry.get("expiry")
+            expiry_str = raw_exp.strip() if isinstance(raw_exp, str) and raw_exp.strip() else None
+        else:
+            continue
+
+        days_left: int | None = None
+        if expiry_str is not None:
+            try:
+                days_left = (date.fromisoformat(expiry_str) - today).days
+            except ValueError:
+                expiry_str = None
+                days_left = None
+
+        # 이미 소비기한이 지난 재고는 추천에서 제외
+        if days_left is not None and days_left < 0:
+            continue
+
+        existing = usable.get(name)
+        if existing is None:
+            usable[name] = {
+                "name": name,
+                "expiry": expiry_str,
+                "days_left": days_left,
+            }
+        elif days_left is not None and (
+            existing["days_left"] is None or days_left < existing["days_left"]
+        ):
+            usable[name] = {
+                "name": name,
+                "expiry": expiry_str,
+                "days_left": days_left,
+            }
+
+    return usable
+
+
+def _urgency_weight(days_left: int | None) -> float:
+    """소비기한 잔여일수에 따른 우선순위 가중치(0.0 ~ 1.0)를 계산한다."""
+    if days_left is None:
+        return 0.0
+    if days_left <= EXPIRY_SOON_DAYS:
+        return 0.65 + 0.35 / (days_left + 1)
+    return max(0.05, 0.45 / (1.0 + days_left / 7.0))
+
+
 def search_recipes(
-    available_ingredients: list[str],
+    available_ingredients: list[str] | list[dict[str, Any]],
     query: str | None = None,
     top_k: int = 3,
     recipes_dir: Path | None = None,
+    today: date | None = None,
 ) -> list[dict[str, Any]]:
-    """보유 재료와 선택적 질의 조건으로 추천 레시피 상위 top_k개를 반환한다."""
-    owned = {
-        normalize_ingredient(item)
-        for item in available_ingredients
-        if isinstance(item, str) and item.strip()
-    }
-    if not owned:
+    """보유 재료, 소비기한 마감임박 우선순위, 선택적 질의 조건으로 추천 레시피 상위 top_k개를 반환한다."""
+    base_day = today or date.today()
+    usable_map = _normalize_available(available_ingredients, base_day)
+    if not usable_map:
         return []
 
+    owned = set(usable_map.keys())
     cleaned_query = query.strip() if isinstance(query, str) and query.strip() else None
-    ranked: list[tuple[float, int, int, str, dict[str, Any]]] = []
+    ranked: list[tuple[float, float, int, int, str, dict[str, Any]]] = []
 
     for recipe in load_recipes(recipes_dir):
         req = [normalize_ingredient(x) for x in recipe.get("ingredients", []) if isinstance(x, str)]
@@ -192,14 +255,29 @@ def search_recipes(
         missing_req = [x for x in req if x not in owned]
         matched_opt = [x for x in opt if x in owned]
 
-        # 가진 재료가 하나도 겹치지 않으면 제외
         if not matched_req and not matched_opt:
             continue
+
+        all_matched = matched_req + [x for x in matched_opt if x not in matched_req]
+        # 소비기한이 짧은 재료를 먼저 쓰도록 정렬
+        all_matched.sort(
+            key=lambda name: (
+                usable_map[name]["days_left"] is None,
+                usable_map[name]["days_left"] if usable_map[name]["days_left"] is not None else 99999,
+                name,
+            )
+        )
+
+        # 소비기한 임박/단기 재료 활용 가산점
+        urgencies = [_urgency_weight(usable_map[name]["days_left"]) for name in all_matched]
+        max_urgency = max(urgencies) if urgencies else 0.0
+        avg_urgency = (sum(urgencies) / len(urgencies)) if urgencies else 0.0
+        expiry_bonus = 0.25 * max_urgency + 0.10 * avg_urgency
 
         req_ratio = len(matched_req) / len(req)
         complete_bonus = 0.20 if not missing_req else 0.0
         opt_bonus = min(0.15, 0.05 * len(matched_opt))
-        base_score = req_ratio * 0.65 + complete_bonus + opt_bonus
+        base_score = req_ratio * 0.65 + complete_bonus + opt_bonus + expiry_bonus
 
         if not matched_req:
             base_score *= 0.4
@@ -208,19 +286,26 @@ def search_recipes(
             q_score = _score_query(recipe, cleaned_query)
             if q_score <= 0.0:
                 continue
-            total_score = base_score * 0.6 + q_score * 0.4
+            total_score = base_score * 0.65 + q_score * 0.35
         else:
             total_score = base_score
 
-        result_item = {k: v for k, v in recipe.items() if k != "_slug"}
-        result_item["matched_ingredients"] = matched_req + [
-            x for x in matched_opt if x not in matched_req
+        urgent_ingredients = [
+            usable_map[name]
+            for name in all_matched
+            if usable_map[name]["days_left"] is not None
         ]
+
+        result_item = {k: v for k, v in recipe.items() if k != "_slug"}
+        result_item["matched_ingredients"] = all_matched
         result_item["missing_ingredients"] = missing_req
+        result_item["urgent_ingredients"] = urgent_ingredients
         result_item["score"] = round(total_score, 4)
 
         time_val = recipe.get("time_min") if isinstance(recipe.get("time_min"), int) else 999
-        ranked.append((total_score, -len(missing_req), -time_val, recipe["name"], result_item))
+        ranked.append(
+            (total_score, max_urgency, -len(missing_req), -time_val, recipe["name"], result_item)
+        )
 
-    ranked.sort(key=lambda row: (-row[0], -row[1], -row[2], row[3]))
-    return [row[4] for row in ranked[: max(1, top_k)]]
+    ranked.sort(key=lambda row: (-row[0], -row[1], -row[2], -row[3], row[4]))
+    return [row[5] for row in ranked[: max(1, top_k)]]
