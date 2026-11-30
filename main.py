@@ -55,6 +55,7 @@ def turn(user_text: str, motion: EmotionPlayer) -> None:
     except Exception as error:  # 한 턴 오류로 대화 안 끝나게
         print(f"⚠️ 처리 중 오류: {error!r}")
         emotion, say = "confused", "미안, 문제가 생겼어. 다시 말해줄래?"
+    llm.remember(user_text, say)
 
     motion.play(emotion)  # 말하면서 움직임
     speak(say)
