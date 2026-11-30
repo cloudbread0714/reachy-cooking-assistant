@@ -12,6 +12,7 @@ dependencies = [
     "sounddevice",
     "numpy",
     "python-dotenv",
+    "pygame>=2.6.1",
 ]
 
 [dependency-groups]

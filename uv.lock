@@ -478,6 +478,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0e/cf/9ed0155192985cd5c038c8b704c222048b0b56ac6968368751ca725da55f/gstreamer_cli-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:4c8bcfe6cd48375135644f6ad52a0ad43a35f5ab0bb649dbd7288176522164f8", size = 15777714, upload-time = "2026-11-09T03:03:20.152Z" },
+    { url = "https://files.pythonhosted.org/packages/45/44/52bbd5de246c316c3107155664cd28574d068a51db0c1bcb5c9d4d3fe5db/gstreamer_cli-1.28.9-cp39-abi3-win32.whl", hash = "sha256:18dedb90e694b13c59473b01691333f7ff5b9c2168a286f82db6efb3d4e2d257", size = 5654639, upload-time = "2026-11-19T17:52:29.95Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/4f/a8417a538cce5e9769867e6c585bd690458d7b34fa7c4491daf73650766a/gstreamer_cli-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:117e294fce898fbd8e853557938bf2c06e33a822f9935cac5dc113699b0dd2df", size = 6335903, upload-time = "2026-11-19T17:52:34.039Z" },
 ]
 
 [[package]]
@@ -486,6 +488,8 @@ version = "1.28.9"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/59/4f/fba6a86730eff326e8f5c84d99a56b2b5640632069898840dc3064697ba7/gstreamer_ext_runtime-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:9729715c7295434f01d47da9af423b2177957767e34275ef3b41f81666bd24c3", size = 2375, upload-time = "2026-11-09T03:03:32.918Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/80/aa7623279ec8a5f8093faeebf58dff8cd7c28bf90c6d2dd69afd16624ab8/gstreamer_ext_runtime-1.28.9-cp39-abi3-win32.whl", hash = "sha256:851d60c3406bb190fea862066fb79509523fd55559d5cabf2188dd218cd65bf1", size = 871749, upload-time = "2026-11-19T17:52:36.978Z" },
+    { url = "https://files.pythonhosted.org/packages/25/e9/1b3d79c7205788cd064c99762f4649ffb57c413c5eb0d48163c1b765ce7a/gstreamer_ext_runtime-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:dd9994cd35777c02a740a09063094021772ac0d2386998d722e65c09e8e0aafd", size = 1004084, upload-time = "2026-11-19T17:52:39.21Z" },
 ]
 
 [[package]]
@@ -494,6 +498,8 @@ version = "1.28.9"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4a/26/9f5ee2c1fb9c4666cff0bd0e90d4ad14a7ceb5c72143ce9e184e6543e459/gstreamer_gtk-1.28.9-cp39-abi3-macosx_10_15_universal2.whl", hash = "sha256:e6b0bfaeabb324d9167bbdae5e08a71981ba685a21a66b9790e18601f1d3a1ea", size = 20500469, upload-time = "2026-11-09T03:03:37.983Z" },
+    { url = "https://files.pythonhosted.org/packages/77/49/d0a8cfcecae2d77640b7a6653ba16ada1a45767612862c4ad474acf83f61/gstreamer_gtk-1.28.9-cp39-abi3-win32.whl", hash = "sha256:69c916b85c89b9df451e93db622bd9710a2cffbcf32e406f299250f1a0f529d1", size = 4852465, upload-time = "2026-11-19T17:52:43.568Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/8d/eb680decd3093f59d0808628688be39fb8b85700efa01882334082dadf9e/gstreamer_gtk-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:a0cb831ad63eb100889e476ae860371c369cea65c5133231eedd42846658b02f", size = 5876719, upload-time = "2026-11-19T17:52:47.297Z" },
 ]
 
 [[package]]
@@ -506,6 +512,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/3d/c77ad59f2fc7703d470ca201d87dfa28544fcb0cb8e878bc485e6689ccc3/gstreamer_libs-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:95e7028e8e8a9f2974ac2fb41f3ff04d7608d2333915192b325ac2264aaa08f8", size = 96281967, upload-time = "2026-11-09T03:03:51.406Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/ae/b78a20166047b7dba89f17ebb8de3e7e61cb076e70f4ca14496ecea48c00/gstreamer_libs-1.28.9-cp39-abi3-win32.whl", hash = "sha256:ea2acd979902aa0ed031a796e08d5936edadf1b2ad151e197ed555828a0a4858", size = 29141745, upload-time = "2026-11-19T17:52:54.805Z" },
+    { url = "https://files.pythonhosted.org/packages/02/59/e1e66a76286e538cb250a7a0bd57656933f5844d8ee77519b67102dcabcf/gstreamer_libs-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:624c342cea158a877832fc238adc3223327aaf0f36582f4e3007229de4308157", size = 33063469, upload-time = "2026-11-19T17:53:03.889Z" },
 ]
 
 [[package]]
@@ -517,6 +525,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/4d/4f2eaf7a516c10bce56d6eeb60e6ac28e06630eda73a50d403df6986ed42/gstreamer_plugins-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:6efbb36d19ed14fd15bff983c30d631013b7a373f28a9792290f72e016ce890f", size = 108450853, upload-time = "2026-11-09T03:04:06.639Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/f3/b8858055e7fb3c755fa9e81b85bcb85cec06aceb0927f8bc7231bebdd394/gstreamer_plugins-1.28.9-cp39-abi3-win32.whl", hash = "sha256:a780ff44b66fedd07b424f4eeb6b16959b3154427fbc72e1641c421fd4d8786e", size = 42443341, upload-time = "2026-11-19T17:53:11.908Z" },
+    { url = "https://files.pythonhosted.org/packages/12/c5/06069d55e4a1c7382db21976485e818e741d8003579f7b806f6eb193796b/gstreamer_plugins-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:b2f66ed28b6b45f5390cbe026474dfd7bf152c81218d038e59cff34e95ec5897", size = 49742001, upload-time = "2026-11-19T17:53:32.059Z" },
 ]
 
 [[package]]
@@ -528,6 +538,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/76/57908f762a54011449b8ece7bf34ddd84a8ad9d50714a3a252d2e2ffb6b5/gstreamer_plugins_gpl-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:c6fb94f57351a4a8ba58a5822c2895655dcb656e5e1649a477e8582dd9d4147c", size = 1050705, upload-time = "2026-11-09T03:04:13.557Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/03/416a6071066c0533a88f499387b2e387e28a7e26720c74e113fcc990e4eb/gstreamer_plugins_gpl-1.28.9-cp39-abi3-win32.whl", hash = "sha256:c2c29e7aa7c33f30e034235e634eb9f8607aa2e072bd816a965b3cd479c74923", size = 319715, upload-time = "2026-11-19T17:53:54.717Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/77/43d4a951d6062222f2b96d7cd1a822baf8837bdf0ef0d60abbe6d4fa54a5/gstreamer_plugins_gpl-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:890e78145211c64e485e9064ce1ce39e71a44fdcd24b4d1a06c2aab94bdec831", size = 357165, upload-time = "2026-11-19T17:53:56.431Z" },
 ]
 
 [[package]]
@@ -539,6 +551,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/13/a1/841de4196edf937a5e5a4dcb382e6f0d857acf0c5a2c797720cc36faa1be/gstreamer_plugins_gpl_restricted-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:863393bd0ac70c621b8f0167a07b3fd87c7eba5dd53eed0e5d174f5fc5e04124", size = 13454322, upload-time = "2026-11-09T03:04:17.309Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/6e/c7f849d11b4c19f2522314b074c2effa81cbef18a0362f351a01ccf1d5d1/gstreamer_plugins_gpl_restricted-1.28.9-cp39-abi3-win32.whl", hash = "sha256:201d96b773275905b3acd2eb716d43efb2ce0fea6708509693a1670b4a39190c", size = 2150276, upload-time = "2026-11-19T17:53:59.134Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/7c/d5115128c8c89ab2021f96ce5af672007e41f323d012e45e5f2750bb60ed/gstreamer_plugins_gpl_restricted-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:e29e9849ab06ed1b648af2ad7caff436b72fc64d6c3780baaaf487468514561b", size = 3403239, upload-time = "2026-11-19T17:54:01.395Z" },
 ]
 
 [[package]]
@@ -550,6 +564,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/d4/f012a4d992954e3771eb7557d95e3d6b3c23cc05d926d60bd782f399a0c3/gstreamer_plugins_libs-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:13c9a67983cd32fa183c82395241fc6c002b51cdf38760be9bcac4e9ad187dc0", size = 83546462, upload-time = "2026-11-09T03:04:29.977Z" },
+    { url = "https://files.pythonhosted.org/packages/97/22/d23123c7d3a42d03f8b08fdb23676182503dab801c63b0512d8f6eff4dc2/gstreamer_plugins_libs-1.28.9-cp39-abi3-win32.whl", hash = "sha256:46f64c6feca14d92a6ee7313d94c10541841e809945005ba0eed7d8ea06a511f", size = 16396560, upload-time = "2026-11-19T17:54:07.689Z" },
+    { url = "https://files.pythonhosted.org/packages/51/ce/6e7b0fac572ac563bc99bbd0345c69f470ea6c43ff9ff0bc512e977e048e/gstreamer_plugins_libs-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:28d92c207de093461d1711ea2c5f2ca1f66bd62b79017e335f7d751fa1965629", size = 21171303, upload-time = "2026-11-19T17:54:15.868Z" },
 ]
 
 [[package]]
@@ -561,6 +577,8 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ff/b1/969b8087b7bca3264bf7e3e3324b721764ccf8ce0b0fdaafe99eb071af16/gstreamer_plugins_restricted-1.28.9-cp39-abi3-macosx_10_13_universal2.whl", hash = "sha256:4de3ebd1ff51fc2d76a721dc1d079ffcc437b96c1d7a481e44b98014168af059", size = 6108614, upload-time = "2026-11-09T03:04:34.7Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/82/dc1405480f9d3e531c45a314dac7fe10ee07a1fe4b6846ada75f3f53fcb7/gstreamer_plugins_restricted-1.28.9-cp39-abi3-win32.whl", hash = "sha256:504e65ec07b6624be645bbc6140b13dc0349ef4749e8c0ef86e6d40bcd5cec01", size = 1423347, upload-time = "2026-11-19T17:54:18.76Z" },
+    { url = "https://files.pythonhosted.org/packages/28/d9/8088074ef54d0cae8581fb1bf982ec47b5d838e2157164ea2733b76ece22/gstreamer_plugins_restricted-1.28.9-cp39-abi3-win_amd64.whl", hash = "sha256:3d9a213fa62360b7a349d5810c3d4d7d032bd82a78ad1eb82c9c46f7b583902c", size = 1515341, upload-time = "2026-11-19T17:54:20.793Z" },
 ]
 
 [[package]]
@@ -569,6 +587,8 @@ version = "1.28.9"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/58/77/524f923dc2add220b789c7c57d077522a99f355dc339405593bc70638646/gstreamer_python-1.28.9-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:bde1711c1666ac1444e246efaae969b2328094ccd067c10b6a713884dcebf697", size = 1196711, upload-time = "2026-11-09T03:05:54.237Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/da/5458073a175889d0e7b8fe654ee34f836ec2ea6345ae5d3e51d536e75347/gstreamer_python-1.28.9-cp312-cp312-win32.whl", hash = "sha256:512872a7e735be554c69350b71cfc632d406c568e31e84e40e31f93e2ed3fb87", size = 1504060, upload-time = "2026-11-19T17:58:35.193Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/a5/bd2bfe3e458bcdb7af892e6125fe01a86b64593e116e419e8131b4d45897/gstreamer_python-1.28.9-cp312-cp312-win_amd64.whl", hash = "sha256:c076f2716381f19f03ec2d633888444f3b7bbc8698c529ebe824df6a481aed22", size = 2637504, upload-time = "2026-11-19T17:58:36.973Z" },
 ]
 
 [[package]]
@@ -1151,6 +1171,21 @@ wheels = [
 ]
 
 [[package]]
+name = "pygame"
+version = "2.6.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/49/cc/08bba60f00541f62aaa252ce0cfbd60aebd04616c0b9574f755b583e45ae/pygame-2.6.1.tar.gz", hash = "sha256:56fb02ead529cee00d415c3e007f75e0780c655909aaa8e8bf616ee09c9feb1f", size = 14808125, upload-time = "2024-09-29T13:41:34.698Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/92/16/2c602c332f45ff9526d61f6bd764db5096ff9035433e2172e2d2cadae8db/pygame-2.6.1-cp312-cp312-macosx_10_9_x86_64.whl", hash = "sha256:4ee7f2771f588c966fa2fa8b829be26698c9b4836f82ede5e4edc1a68594942e", size = 13118279, upload-time = "2024-09-29T14:26:30.427Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/53/77ccbc384b251c6e34bfd2e734c638233922449a7844e3c7a11ef91cee39/pygame-2.6.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:c8040ea2ab18c6b255af706ec01355c8a6b08dc48d77fd4ee783f8fc46a843bf", size = 12384524, upload-time = "2024-09-29T14:26:49.996Z" },
+    { url = "https://files.pythonhosted.org/packages/06/be/3ed337583f010696c3b3435e89a74fb29d0c74d0931e8f33c0a4246307a9/pygame-2.6.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:c47a6938de93fa610accd4969e638c2aebcb29b2fca518a84c3a39d91ab47116", size = 13587123, upload-time = "2024-09-29T11:10:50.072Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/ca/b015586a450db59313535662991b34d24c1f0c0dc149cc5f496573900f4e/pygame-2.6.1-cp312-cp312-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:33006f784e1c7d7e466fcb61d5489da59cc5f7eb098712f792a225df1d4e229d", size = 14275532, upload-time = "2024-09-29T11:39:59.356Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/f2/d31e6ad42d657af07be2ffd779190353f759a07b51232b9e1d724f2cda46/pygame-2.6.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:1206125f14cae22c44565c9d333607f1d9f59487b1f1432945dfc809aeaa3e88", size = 13952653, upload-time = "2024-09-29T11:40:01.781Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/42/8ea2a6979e6fa971702fece1747e862e2256d4a8558fe0da6364dd946c53/pygame-2.6.1-cp312-cp312-win32.whl", hash = "sha256:84fc4054e25262140d09d39e094f6880d730199710829902f0d8ceae0213379e", size = 10252421, upload-time = "2024-09-29T11:14:26.877Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/90/7d766d54bb95939725e9a9361f9c06b0cfbe3fe100aa35400f0a461a278a/pygame-2.6.1-cp312-cp312-win_amd64.whl", hash = "sha256:3a9e7396be0d9633831c3f8d5d82dd63ba373ad65599628294b7a4f8a5a01a65", size = 10624591, upload-time = "2024-09-29T11:52:54.489Z" },
+]
+
+[[package]]
 name = "pygments"
 version = "2.21.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1269,6 +1304,7 @@ dependencies = [
     { name = "groq" },
     { name = "numpy" },
     { name = "opencv-python" },
+    { name = "pygame" },
     { name = "python-dotenv" },
     { name = "reachy-mini", extra = ["mujoco"] },
     { name = "sounddevice" },
@@ -1286,6 +1322,7 @@ requires-dist = [
     { name = "groq" },
     { name = "numpy" },
     { name = "opencv-python" },
+    { name = "pygame", specifier = ">=2.6.1" },
     { name = "python-dotenv" },
     { name = "reachy-mini", extras = ["mujoco"] },
     { name = "sounddevice" },
