@@ -1,14 +1,23 @@
 import json
+from datetime import date, timedelta
 
 import pytest
 
 from core.prompt import build_system_prompt
-from tools import cooking
+from rag.search import find_by_name
+from tools import cooking, ingredients
 
 
 @pytest.fixture(autouse=True)
 def fresh(tmp_path, monkeypatch):
     monkeypatch.setattr(cooking, "GENERATED_DIR", tmp_path)
+    monkeypatch.setattr(ingredients, "INGREDIENTS_PATH", tmp_path / "ingredients.json")
+
+    # 기본 요리 테스트용(계란말이) 필수 재료 사전 세팅
+    gyeran = find_by_name("계란말이") or {}
+    future = (date.today() + timedelta(days=5)).isoformat()
+    ingredients._save([{"name": item, "expiry": future} for item in gyeran.get("ingredients", [])])
+
     cooking._reset()
     yield
     cooking._reset()
@@ -32,6 +41,33 @@ def test_finish_after_last_step():
     assert "마지막" in cooking.repeat_step({}).say
     done = cooking.next_step({})
     assert "계란말이" in done.say and done.emotion == "happy"
+    assert cooking.as_context() is None
+
+
+def test_start_cooking_blocks_when_ingredients_missing():
+    ingredients._save([{"name": "김치", "expiry": "2099-12-31"}])
+    res = cooking.start_cooking({"recipe": "계란말이"})
+    assert res.emotion == "shake"
+    assert "없어서 계란말이는 만들 수 없어" in res.say
+    assert cooking.as_context() is None
+
+
+def test_start_cooking_blocks_when_ingredient_expired():
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    ingredients._save([{"name": "계란", "expiry": yesterday}])
+    res = cooking.start_cooking({"recipe": "계란말이"})
+    assert res.emotion == "shake"
+    assert "없어서 계란말이는 만들 수 없어" in res.say
+    assert cooking.as_context() is None
+
+
+def test_start_cooking_blocks_llm_recipe_when_ingredients_missing():
+    ingredients._save([{"name": "두부", "expiry": "2099-12-31"}])
+    res = cooking.start_cooking(
+        {"recipe": "연어 스테이크", "ingredients": ["연어"], "steps": ["연어를 구워줘."]}
+    )
+    assert res.emotion == "shake"
+    assert "연어가 없어서 연어 스테이크는 만들 수 없어" in res.say
     assert cooking.as_context() is None
 
 

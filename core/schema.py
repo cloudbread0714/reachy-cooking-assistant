@@ -27,8 +27,9 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "remove_ingredient": ("name",),
     "list_ingredients": (),
     "check_expiry": (),
-    # 음식 추천 (김민석)
+    # 음식 추천 & 취향 관리 (김민석)
     "recommend_recipe": (),               # query: 선택 ("매운 거")
+    "set_preference": (),                 # like / dislike: 선택
     # 요리 안내 (강준형)
     "start_cooking": ("recipe",),         # steps: 선택 (레시피 데이터에 없을 때)
     "next_step": (),

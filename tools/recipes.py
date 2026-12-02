@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from core.schema import EXPIRY_SOON_DAYS, ToolResult
 from rag.search import search_recipes
-from tools import ingredients
+from tools import ingredients, preferences
 
 
 def recommend_recipe(params: dict) -> ToolResult:
@@ -24,12 +24,20 @@ def recommend_recipe(params: dict) -> ToolResult:
 
     raw_query = params.get("query")
     query = raw_query.strip() if isinstance(raw_query, str) and raw_query.strip() else None
+    prefs = preferences.load_preferences()
+    likes = prefs["likes"]
+    dislikes = prefs["dislikes"]
 
-    matches = search_recipes(valid_items, query=query, top_k=3)
+    matches = search_recipes(valid_items, query=query, top_k=3, likes=likes, dislikes=dislikes)
     if not matches:
         if query:
             return ToolResult(
                 say=f"가진 재료로 만들 수 있는 '{query}' 레시피를 못 찾았어.",
+                emotion="sad",
+            )
+        if dislikes:
+            return ToolResult(
+                say=f"가진 재료로는 {", ".join(dislikes)} 말고 만들 수 있는 레시피를 못 찾았어.",
                 emotion="sad",
             )
         return ToolResult(
@@ -71,7 +79,19 @@ def recommend_recipe(params: dict) -> ToolResult:
     else:
         prefix = ""
 
+    pref_clauses: list[str] = []
+    if dislikes:
+        pref_clauses.append(f"{", ".join(dislikes)}은 빼고")
+    matched_like_labels: list[str] = []
+    for recipe in matches:
+        for label in recipe.get("matched_preferences") or []:
+            if label not in matched_like_labels:
+                matched_like_labels.append(label)
+    if matched_like_labels:
+        pref_clauses.append(f"{", ".join(matched_like_labels)} 취향 맞춰서")
+    pref_note = f"{" ".join(pref_clauses)} " if pref_clauses else ""
+
     return ToolResult(
-        say=f"{prefix}가진 재료로 만들 수 있는 요리로 {joined} 추천할게! 뭐 만들어 볼까?",
+        say=f"{prefix}{pref_note}가진 재료로 만들 수 있는 요리로 {joined} 추천할게! 뭐 만들어 볼까?",
         emotion="curious",
     )

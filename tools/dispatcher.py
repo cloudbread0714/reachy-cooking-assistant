@@ -3,7 +3,7 @@
 from typing import Callable
 
 from core.schema import ACTIONS, Action, ToolResult
-from tools import cooking, ingredients, recipes
+from tools import cooking, ingredients, preferences, recipes
 from vision.names import normalize_ingredient
 
 HANDLERS: dict[str, Callable[[dict], ToolResult]] = {
@@ -12,6 +12,7 @@ HANDLERS: dict[str, Callable[[dict], ToolResult]] = {
     "list_ingredients": ingredients.list_ingredients,
     "check_expiry": ingredients.check_expiry,
     "recommend_recipe": recipes.recommend_recipe,
+    "set_preference": preferences.set_preference,
     "start_cooking": cooking.start_cooking,
     "next_step": cooking.next_step,
     "prev_step": cooking.prev_step,
