@@ -48,3 +48,25 @@ def test_speak_keeps_going_when_tts_fails(monkeypatch, capsys):
     tts.speak("안녕")
     out = capsys.readouterr().out
     assert "리치: 안녕" in out and "음성 출력 오류" in out
+
+
+def test_listen_uses_ptt_by_default(monkeypatch):
+    called = []
+    monkeypatch.setattr(stt, "GROQ_API_KEY", "dummy-key")
+    monkeypatch.setattr(stt, "record_ptt", lambda: called.append("ptt") or np.zeros(160, dtype=np.float32))
+    monkeypatch.setattr(stt, "record", lambda: called.append("vad") or np.zeros(160, dtype=np.float32))
+    monkeypatch.setattr(stt, "transcribe", lambda _: "김치찌개 만들래")
+
+    assert stt.listen() == "김치찌개 만들래"
+    assert called == ["ptt"]
+
+
+def test_listen_can_use_vad_mode(monkeypatch):
+    called = []
+    monkeypatch.setattr(stt, "GROQ_API_KEY", "dummy-key")
+    monkeypatch.setattr(stt, "record_ptt", lambda: called.append("ptt") or np.zeros(160, dtype=np.float32))
+    monkeypatch.setattr(stt, "record", lambda: called.append("vad") or np.zeros(160, dtype=np.float32))
+    monkeypatch.setattr(stt, "transcribe", lambda _: "다음")
+
+    assert stt.listen(ptt=False) == "다음"
+    assert called == ["vad"]
