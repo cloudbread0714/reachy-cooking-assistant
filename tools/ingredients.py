@@ -162,7 +162,7 @@ def get_expiry_alert(today: date | None = None) -> ToolResult | None:
         soon_text = ", ".join(soon)
         return ToolResult(
             say=f"소비기한이 {EXPIRY_SOON_DAYS}일 이내로 임박한 재료가 있어! {soon_text} 먼저 써야 해.",
-            emotion="shake",
+            emotion="curious",
         )
 
     return None
@@ -334,7 +334,7 @@ def list_ingredients(params: dict) -> ToolResult:
                 f"냉장고에 소비기한 짧은 순으로 {joined} 있어. "
                 f"{', '.join(soon)} 마감 임박했으니 먼저 써야 해!"
             ),
-            emotion="shake",
+            emotion="curious",
         )
 
     return ToolResult(
