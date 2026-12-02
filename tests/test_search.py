@@ -103,3 +103,39 @@ def test_recommend_recipe_prioritizes_soon_expiry_in_message(
     assert res.say is not None
     assert "소비기한이 임박한 두부" in res.say
     assert "추천할게" in res.say
+
+
+def test_preferences_filter_disliked_and_boost_liked(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+    from rag.search import find_by_name
+    from tools import ingredients, preferences, recipes
+
+    monkeypatch.setattr(ingredients, "INGREDIENTS_PATH", tmp_path / "ingredients.json")
+    monkeypatch.setattr(preferences, "PREFERENCES_PATH", tmp_path / "settings.json")
+
+    res_dislike = preferences.set_preference({"dislike": "매운 음식"})
+    assert res_dislike.emotion == "nod"
+    assert "매운 음식" in res_dislike.say
+
+    res_like = preferences.set_preference({"like": "단 음식"})
+    assert res_like.emotion == "happy"
+    assert "단 음식" in res_like.say
+
+    today = date.today()
+    ft_recipe = find_by_name("프렌치 토스트") or {}
+    items = [
+        {"name": "두부", "expiry": (today + timedelta(days=2)).isoformat()},
+        {"name": "김치", "expiry": (today + timedelta(days=5)).isoformat()},
+    ]
+    for req in ft_recipe.get("ingredients", []):
+        if req not in {"두부", "김치"}:
+            items.append({"name": req, "expiry": (today + timedelta(days=4)).isoformat()})
+    ingredients._save(items)
+
+    rec = recipes.recommend_recipe({})
+    assert rec.emotion == "curious"
+    assert "매운 음식은 빼고" in rec.say
+    assert "단 음식 취향 맞춰서" in rec.say
+    assert "김치찌개" not in rec.say
+    assert "마파두부" not in rec.say
+    assert "프렌치토스트" in rec.say

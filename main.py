@@ -12,7 +12,7 @@ from datetime import date
 from core import llm
 from robot.connection import connect
 from motion.emotions import EmotionPlayer
-from tools import cooking, ingredients
+from tools import cooking, ingredients, preferences
 from tools.dispatcher import dispatch
 from vision.camera import capture_best_frame, needs_vision, prepare_camera
 from voice.stt import listen
@@ -31,6 +31,7 @@ def build_context() -> dict:
         "today": date.today().isoformat(),
         "ingredients": ingredients.load(),
         "cooking": cooking.as_context(),
+        "preferences": preferences.load_preferences(),
     }
 
 

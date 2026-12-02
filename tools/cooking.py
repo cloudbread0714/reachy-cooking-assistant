@@ -1,4 +1,4 @@
-"""요리 안내. (담당: 강준형)
+"""요리 안내. (담당: 강준형, 재료 검증 연동: 김민석)
 
 단계 이동은 코드가 함. LLM 은 start_cooking 때 단계 만들어 줄 때만 씀.
 """
@@ -6,10 +6,13 @@
 import json
 import random
 import re
+from datetime import date
 
 from core.config import DATA_DIR
 from core.schema import ToolResult
 from rag.search import find_by_name
+from tools import ingredients
+from vision.names import normalize_ingredient
 
 GENERATED_DIR = DATA_DIR / "generated_recipes"  # LLM 이 만든 레시피 (각자 로컬)
 
@@ -44,23 +47,77 @@ def _file_name(recipe: str) -> str:
     return re.sub(r"[^\w-]", "", recipe) or "recipe"
 
 
-def _save_generated(recipe: str, steps: list[str]) -> None:
+def _save_generated(recipe: str, steps: list[str], required: list[str] | None = None) -> None:
     """다음에 같은 요리면 같은 순서로 안내하게 저장. 형식은 data/recipes 와 같게."""
     GENERATED_DIR.mkdir(parents=True, exist_ok=True)
-    data = {"name": recipe, "ingredients": [], "optional": [], "tags": [], "time_min": None, "steps": steps}
+    data = {
+        "name": recipe,
+        "ingredients": list(required or []),
+        "optional": [],
+        "tags": [],
+        "time_min": None,
+        "steps": steps,
+    }
     path = GENERATED_DIR / f"{_file_name(recipe)}.json"
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _find_steps(recipe: str, generated: list[str] | None) -> tuple[str, list[str] | None]:
-    """레시피 데이터 → 전에 만든 것 → LLM 이 지금 만든 것 순서."""
+def _find_recipe_info(
+    recipe: str,
+    generated: list[str] | None,
+    generated_ingredients: list[str] | None = None,
+) -> tuple[str, list[str] | None, list[str], bool]:
+    """레시피 데이터 → 전에 만든 것 → LLM 이 지금 만든 것 순서로 (이름, 단계, 필수재료, 신규생성여부) 반환."""
     for folder in (None, GENERATED_DIR):  # None = data/recipes
         found = find_by_name(recipe, folder)
         if found and found.get("steps"):
-            return found["name"], found["steps"]
-    if generated:
-        _save_generated(recipe, generated)
-    return recipe, generated
+            req = [x.strip() for x in found.get("ingredients") or [] if isinstance(x, str) and x.strip()]
+            return found["name"], found["steps"], req, False
+
+    req_list = [
+        x.strip() for x in (generated_ingredients or []) if isinstance(x, str) and x.strip()
+    ]
+    return recipe, generated, req_list, True
+
+
+def _usable_owned_ingredients() -> set[str]:
+    """냉장고에서 소비기한이 지나지 않은 보유 재료 표준 이름 집합을 반환한다."""
+    today_iso = date.today().isoformat()
+    owned: set[str] = set()
+    for item in ingredients.load():
+        raw_name = item.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            continue
+        expiry = item.get("expiry")
+        if isinstance(expiry, str) and expiry.strip() and expiry.strip() < today_iso:
+            continue
+        owned.add(normalize_ingredient(raw_name))
+    return owned
+
+
+def _check_missing_ingredients(required: list[str]) -> list[str]:
+    """필수 재료 중 현재 냉장고에 없는 재료 목록을 반환한다."""
+    if not required:
+        return []
+    owned = _usable_owned_ingredients()
+    missing: list[str] = []
+    seen: set[str] = set()
+    for req in required:
+        norm = normalize_ingredient(req)
+        if norm and norm not in owned and req not in seen:
+            seen.add(req)
+            missing.append(req)
+    return missing
+
+
+def _subject_particle(word: str) -> str:
+    """받침 유무에 따라 한국어 주격 조사 '이' 또는 '가'를 반환한다."""
+    if not word:
+        return "가"
+    last = word[-1]
+    if "가" <= last <= "힣":
+        return "이" if (ord(last) - ord("가")) % 28 != 0 else "가"
+    return "가"
 
 
 def _say_step(lines: tuple[str, ...] = NEXT) -> str:
@@ -72,9 +129,30 @@ def _say_step(lines: tuple[str, ...] = NEXT) -> str:
 
 
 def start_cooking(params: dict) -> ToolResult:
-    recipe, steps = _find_steps(params["recipe"].strip(), params.get("steps"))
+    raw_ingredients = params.get("ingredients")
+    gen_ingredients = raw_ingredients if isinstance(raw_ingredients, list) else None
+
+    recipe, steps, required, is_new = _find_recipe_info(
+        params["recipe"].strip(),
+        params.get("steps"),
+        gen_ingredients,
+    )
+
+    missing = _check_missing_ingredients(required)
+    if missing:
+        missing_text = ", ".join(missing)
+        particle = _subject_particle(missing[-1])
+        return ToolResult(
+            say=f"지금 {missing_text}{particle} 없어서 {recipe}는 만들 수 없어. 다른 거 만들어볼까?",
+            emotion="shake",
+        )
+
     if not steps:
         return ToolResult(say=f"앗, {recipe} 만드는 법을 못 찾았어. 다른 거 해볼까?", emotion="confused")
+
+    if is_new:
+        _save_generated(recipe, steps, required)
+
     _state.update(cooking=True, recipe=recipe, steps=list(steps), current_step=0)
     first = f"{recipe} 같이 만들어보자! 총 {len(steps)}단계야. 먼저 {steps[0]}"
     return ToolResult(say=first, emotion="excited")

@@ -54,8 +54,8 @@ QUERY_SYNONYM_GROUPS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
         ("다이어트", "샐러드", "두부", "계란", "닭가슴살"),
     ),
     (
-        ("디저트", "간식", "달달", "달콤", "아침", "브런치"),
-        ("디저트", "간식", "아침", "달콤", "꿀", "바나나", "팬케이크", "토스트", "호떡"),
+        ("단", "단음식", "단거", "달달", "달콤", "디저트", "간식", "아침", "브런치"),
+        ("달콤한", "달콤", "디저트", "간식", "아침", "꿀", "설탕", "바나나", "팬케이크", "토스트", "호떡", "프렌치토스트"),
     ),
     (
         ("고기", "돼지고기", "소고기", "닭고기", "육류"),
@@ -228,12 +228,59 @@ def _urgency_weight(days_left: int | None) -> float:
     return max(0.05, 0.45 / (1.0 + days_left / 7.0))
 
 
+
+def _extract_pref_core(term: str) -> str:
+    compact = _compact(term)
+    for suffix in ("음식", "요리", "맛", "거", "것"):
+        if compact.endswith(suffix) and len(compact) > len(suffix):
+            compact = compact[: -len(suffix)]
+            break
+    return compact
+
+
+def _match_preference_strength(recipe: dict[str, Any], term: str) -> float:
+    core = _extract_pref_core(term)
+    if not core:
+        return 0.0
+
+    name_compact = _compact(recipe.get("name", ""))
+    tags_compact = [_compact(str(t)) for t in recipe.get("tags", [])]
+    ingredients_compact = [_compact(str(i)) for i in recipe.get("ingredients", [])]
+    optional_compact = [_compact(str(i)) for i in recipe.get("optional", [])]
+    searchable_blob = " ".join([name_compact, *tags_compact, *ingredients_compact, *optional_compact])
+
+    for triggers, targets in QUERY_SYNONYM_GROUPS:
+        matched_trigger = any(
+            _compact(trig) == core
+            or (
+                len(core) >= 2
+                and not _compact(trig).startswith("안")
+                and _compact(trig) in core
+            )
+            for trig in triggers
+        )
+        if matched_trigger and any(_compact(kw) in searchable_blob for kw in targets):
+            return 1.0
+
+    if (
+        core in name_compact
+        or any(core in t for t in tags_compact)
+        or any(core in ing for ing in ingredients_compact)
+    ):
+        return 1.0
+    if any(core in opt for opt in optional_compact):
+        return 0.5
+    return 0.0
+
+
 def search_recipes(
     available_ingredients: list[str] | list[dict[str, Any]],
     query: str | None = None,
     top_k: int = 3,
     recipes_dir: Path | None = None,
     today: date | None = None,
+    likes: list[str] | None = None,
+    dislikes: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """보유 재료, 소비기한 마감임박 우선순위, 선택적 질의 조건으로 추천 레시피 상위 top_k개를 반환한다."""
     base_day = today or date.today()
@@ -243,9 +290,13 @@ def search_recipes(
 
     owned = set(usable_map.keys())
     cleaned_query = query.strip() if isinstance(query, str) and query.strip() else None
+    like_terms = [x.strip() for x in (likes or []) if isinstance(x, str) and x.strip()]
+    dislike_terms = [x.strip() for x in (dislikes or []) if isinstance(x, str) and x.strip()]
     ranked: list[tuple[float, float, int, int, str, dict[str, Any]]] = []
 
     for recipe in load_recipes(recipes_dir):
+        if any(_match_preference_strength(recipe, d_term) >= 0.8 for d_term in dislike_terms):
+            continue
         req = [normalize_ingredient(x) for x in recipe.get("ingredients", []) if isinstance(x, str)]
         opt = [normalize_ingredient(x) for x in recipe.get("optional", []) if isinstance(x, str)]
         if not req:
@@ -290,6 +341,10 @@ def search_recipes(
         else:
             total_score = base_score
 
+        matched_prefs = [l_term for l_term in like_terms if _match_preference_strength(recipe, l_term) > 0.0]
+        if matched_prefs:
+            total_score += 0.30
+
         urgent_ingredients = [
             usable_map[name]
             for name in all_matched
@@ -300,6 +355,7 @@ def search_recipes(
         result_item["matched_ingredients"] = all_matched
         result_item["missing_ingredients"] = missing_req
         result_item["urgent_ingredients"] = urgent_ingredients
+        result_item["matched_preferences"] = matched_prefs
         result_item["score"] = round(total_score, 4)
 
         time_val = recipe.get("time_min") if isinstance(recipe.get("time_min"), int) else 999
