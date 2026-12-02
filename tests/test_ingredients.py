@@ -98,7 +98,7 @@ def test_list_ingredients_auto_alerts_soon_expiry(temp_ingredients_file: Path) -
     ingredients.add_ingredient({"name": "두부", "expiry": soon_day})
 
     list_res = ingredients.list_ingredients({})
-    assert list_res.emotion == "shake"
+    assert list_res.emotion == "curious"
     assert list_res.say is not None
     assert list_res.say.index("두부") < list_res.say.index("김치")
     assert "마감 임박" in list_res.say
@@ -118,7 +118,7 @@ def test_check_expiry_and_auto_alert_levels(temp_ingredients_file: Path) -> None
     # 2) 3일 이내 임박 -> 자동 알림 curious
     ingredients.add_ingredient({"name": "두부", "expiry": soon_day})
     soon_alert = ingredients.get_expiry_alert()
-    assert soon_alert is not None and soon_alert.emotion == "shake"
+    assert soon_alert is not None and soon_alert.emotion == "curious"
     assert soon_alert.say is not None and "두부" in soon_alert.say
 
     # 3) 소비기한 경과 -> 자동 알림 shake 우선
