@@ -1,9 +1,12 @@
-"""음성 → 텍스트. (담당: 강준형)
+"""음성 → 텍스트. (담당: 강준형, Push-to-Talk: 김민석)
 
 PC 마이크로 녹음 → Groq Whisper. GROQ_API_KEY 없으면 키보드 입력.
 """
 
 import io
+import os
+import sys
+import time
 import wave
 from collections import deque
 
@@ -20,7 +23,8 @@ MIN_THRESHOLD = 0.01      # 너무 조용한 방에서 숨소리에 반응 안 �
 PRE_ROLL_SEC = 0.3        # 말 시작 감지 전 소리도 붙임 ("ㄱ" 같은 작은 첫소리 잘림 방지)
 SILENCE_SEC = 1.1         # 이만큼 조용하면 말 끝. 0.8 이면 "일단은... 집에" 처럼 생각하며 쉴 때 잘림
 WAIT_SEC = 10.0           # 말 시작 기다리는 최대 시간
-MAX_PHRASE_SEC = 12.0     # 한 문장 최대 길이 (레시피 질문은 길 수 있음)
+MAX_PHRASE_SEC = 15.0     # 한 문장 최대 길이
+PTT_RELEASE_SEC = 0.65    # 스페이스바 해제 감지 여유 (macOS 키 반복 초기 지연 + 끝음 잘림 방지)
 MIN_LOGPROB = -0.9        # 측정: 말 -0.1~-0.3, 잡음 -1.15 이하. 사람 목소리 인식 안 되면 낮추기
 
 # 요리 단어 힌트. 문장으로 주면 조용할 때 그 문장을 그대로 따라 해서 단어만 줌
@@ -68,7 +72,7 @@ def _rms(block: np.ndarray) -> float:
 
 
 def record() -> np.ndarray | None:
-    """말 시작 기다렸다가 끝날 때까지 녹음. 아무 말 없으면 None."""
+    """말 시작 기다렸다가 끝날 때까지 녹음 (자동 음성 감지). 아무 말 없으면 None."""
     import sounddevice as sd
 
     block = int(SAMPLE_RATE * BLOCK_SEC)
@@ -102,6 +106,65 @@ def record() -> np.ndarray | None:
     return np.concatenate(chunks)
 
 
+def record_ptt() -> np.ndarray | None:
+    """스페이스바를 누르고 있는 동안만 녹음. 떼면 녹음 종료 후 오디오 반환."""
+    import select
+    import sounddevice as sd
+    import termios
+    import tty
+
+    if not sys.stdin.isatty():
+        return record()
+
+    fd = sys.stdin.fileno()
+    old_attrs = termios.tcgetattr(fd)
+    block = int(SAMPLE_RATE * BLOCK_SEC)
+    chunks: list[np.ndarray] = []
+
+    try:
+        tty.setcbreak(fd)
+        termios.tcflush(fd, termios.TCIFLUSH)
+        print("␣ [스페이스바를 누르고 말하세요 | 떼면 인식] (종료: Ctrl+C)")
+
+        with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=block) as stream:
+            while True:
+                stream.read(block)
+                rlist, _, _ = select.select([fd], [], [], 0.0)
+                if rlist:
+                    ch = os.read(fd, 32)
+                    if b"\x03" in ch:
+                        raise KeyboardInterrupt
+                    if b" " in ch:
+                        break
+
+            print("🔴 녹음 중... (스페이스바에서 손을 떼면 전송)")
+            last_space_time = time.monotonic()
+            recorded_sec = 0.0
+
+            while True:
+                data = stream.read(block)[0][:, 0]
+                chunks.append(data)
+                recorded_sec += BLOCK_SEC
+
+                rlist, _, _ = select.select([fd], [], [], 0.0)
+                if rlist:
+                    ch = os.read(fd, 64)
+                    if b"\x03" in ch:
+                        raise KeyboardInterrupt
+                    if b" " in ch:
+                        last_space_time = time.monotonic()
+
+                if time.monotonic() - last_space_time >= PTT_RELEASE_SEC or recorded_sec >= MAX_PHRASE_SEC:
+                    break
+    finally:
+        termios.tcflush(fd, termios.TCIFLUSH)
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+
+    if not chunks:
+        return None
+    return np.concatenate(chunks)
+
+
 def confident_text(segments: list[dict]) -> str:
     """자신 없는 구간(잡음을 말로 지어낸 것)은 버리고 이어붙임."""
     return "".join(seg["text"] for seg in segments if seg["avg_logprob"] >= MIN_LOGPROB)
@@ -126,17 +189,19 @@ def transcribe(wav: bytes) -> str:
     return text
 
 
-def listen() -> str:
+def listen(ptt: bool = True) -> str:
     """한 문장 들을 때까지 대기 후 텍스트 반환. 못 알아들으면 빈 문자열."""
     if not GROQ_API_KEY:
         return input("나: ").strip()  # 키 없으면 키보드로 개발
 
     try:
-        samples = record()
+        samples = record_ptt() if ptt else record()
         if samples is None:
             return ""
         print("음성 분석 중...")
         text = transcribe(to_wav(samples))
+    except KeyboardInterrupt:
+        raise
     except Exception as error:  # 마이크·네트워크 오류로 대화 안 끝나게
         print(f"⚠️ 음성 인식 오류: {error!r}")
         return ""

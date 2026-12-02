@@ -66,6 +66,7 @@ def turn(user_text: str, motion: EmotionPlayer) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-robot", action="store_true", help="시뮬레이터 없이 실행")
+    parser.add_argument("--no-ptt", action="store_true", help="스페이스바 대신 자동 음성 감지로 실행")
     args = parser.parse_args()
 
     if not prepare_camera():
@@ -79,7 +80,7 @@ def main() -> None:
 
         while True:
             try:
-                user_text = listen()
+                user_text = listen(ptt=not args.no_ptt)
             except (KeyboardInterrupt, EOFError):
                 break
             if not user_text:
