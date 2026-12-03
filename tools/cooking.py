@@ -12,7 +12,7 @@ from core.config import DATA_DIR
 from core.schema import ToolResult
 from rag.search import find_by_name
 from tools import ingredients
-from vision.names import normalize_ingredient
+from vision.names import ALIASES, known_names, normalize_ingredient
 
 GENERATED_DIR = DATA_DIR / "generated_recipes"  # LLM 이 만든 레시피 (각자 로컬)
 
@@ -62,6 +62,21 @@ def _save_generated(recipe: str, steps: list[str], required: list[str] | None = 
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+# 레시피 데이터엔 없지만 요리 이름에 자주 나오는 주재료
+EXTRA_MAIN = ("연어", "새우", "고등어", "오징어", "문어", "전복", "관자", "장어", "양고기", "오리", "랍스터")
+
+
+def _guess_required(recipe: str) -> list[str]:
+    """LLM 이 재료 안 줬을 때 요리 이름에서 주재료 추측. ("연어 스테이크" → 연어)"""
+    compact = recipe.replace(" ", "")
+    candidates = sorted({*known_names(), *ALIASES, *EXTRA_MAIN}, key=len, reverse=True)
+    found: list[str] = []
+    for word in candidates:
+        if len(word) >= 2 and word in compact and not any(word in f for f in found):
+            found.append(word)
+    return list(dict.fromkeys(normalize_ingredient(w) for w in found))
+
+
 def _find_recipe_info(
     recipe: str,
     generated: list[str] | None,
@@ -72,11 +87,15 @@ def _find_recipe_info(
         found = find_by_name(recipe, folder)
         if found and found.get("steps"):
             req = [x.strip() for x in found.get("ingredients") or [] if isinstance(x, str) and x.strip()]
+            if not req and folder is not None:  # 예전에 재료 없이 저장된 생성 레시피
+                req = _guess_required(found["name"])
             return found["name"], found["steps"], req, False
 
     req_list = [
         x.strip() for x in (generated_ingredients or []) if isinstance(x, str) and x.strip()
     ]
+    if not req_list:  # 재료 확인 없이 요리 시작하는 것 막기
+        req_list = _guess_required(recipe)
     return recipe, generated, req_list, True
 
 
@@ -110,14 +129,16 @@ def _check_missing_ingredients(required: list[str]) -> list[str]:
     return missing
 
 
+def _particle(word: str, batchim: str, no_batchim: str) -> str:
+    """받침 있으면 batchim, 없으면 no_batchim. ("두부조림" → 은, "계란말이" → 는)"""
+    last = word[-1] if word else ""
+    if "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0:
+        return batchim
+    return no_batchim
+
+
 def _subject_particle(word: str) -> str:
-    """받침 유무에 따라 한국어 주격 조사 '이' 또는 '가'를 반환한다."""
-    if not word:
-        return "가"
-    last = word[-1]
-    if "가" <= last <= "힣":
-        return "이" if (ord(last) - ord("가")) % 28 != 0 else "가"
-    return "가"
+    return _particle(word, "이", "가")
 
 
 def _say_step(lines: tuple[str, ...] = NEXT) -> str:
@@ -143,12 +164,18 @@ def start_cooking(params: dict) -> ToolResult:
         missing_text = ", ".join(missing)
         particle = _subject_particle(missing[-1])
         return ToolResult(
-            say=f"지금 {missing_text}{particle} 없어서 {recipe}는 만들 수 없어. 다른 거 만들어볼까?",
+            say=f"지금 {missing_text}{particle} 없어서 {recipe}{_particle(recipe, "은", "는")} 만들 수 없어. 다른 거 만들어볼까?",
             emotion="shake",
         )
 
     if not steps:
         return ToolResult(say=f"앗, {recipe} 만드는 법을 못 찾았어. 다른 거 해볼까?", emotion="confused")
+
+    if is_new and not required:  # 재료를 하나도 못 알아내면 확인 없이 시작하지 않음
+        return ToolResult(
+            say=f"{recipe}에 어떤 재료가 필요한지 모르겠어. 주재료를 알려줄래?",
+            emotion="curious",
+        )
 
     if is_new:
         _save_generated(recipe, steps, required)

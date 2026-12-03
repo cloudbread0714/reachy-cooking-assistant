@@ -72,12 +72,39 @@ def test_start_cooking_blocks_llm_recipe_when_ingredients_missing():
 
 
 def test_llm_steps_saved_and_reused(tmp_path):
+    ingredients._save([{"name": "감자", "expiry": "2099-12-31"}])
     cooking.start_cooking({"recipe": "감자수프", "steps": ["물 끓여줘.", "떡이랑 라면 넣어줘."]})
     saved = json.loads((tmp_path / "감자수프.json").read_text(encoding="utf-8"))
     assert saved["steps"] == ["물 끓여줘.", "떡이랑 라면 넣어줘."]
 
     again = cooking.start_cooking({"recipe": "감자수프", "steps": ["다른 순서"]})
     assert "물 끓여줘" in again.say  # 저장된 순서 그대로
+
+
+def test_llm_recipe_without_ingredients_guesses_from_name():
+    # LLM 이 ingredients 안 줘도 이름에서 주재료 추측해서 막음
+    ingredients._save([{"name": "두부", "expiry": "2099-12-31"}])
+    res = cooking.start_cooking({"recipe": "연어 스테이크", "steps": ["연어를 구워줘."]})
+    assert res.emotion == "shake" and "연어" in res.say
+    assert cooking.as_context() is None
+
+
+def test_llm_recipe_with_no_guessable_ingredient_asks_first():
+    # 이름에서도 재료를 못 찾으면 요리 시작 안 하고 재료를 물어봄
+    ingredients._save([{"name": "두부", "expiry": "2099-12-31"}])
+    res = cooking.start_cooking({"recipe": "아무거나볶음", "steps": ["볶아줘."]})
+    assert res.emotion == "curious" and "재료" in res.say
+    assert cooking.as_context() is None
+
+
+def test_guess_required_from_name():
+    assert cooking._guess_required("연어 스테이크") == ["연어"]
+
+
+def test_missing_message_topic_particle():
+    ingredients._save([])
+    res = cooking.start_cooking({"recipe": "두부조림"})
+    assert "두부조림은 만들 수 없어" in res.say
 
 
 def test_unknown_recipe_without_steps():

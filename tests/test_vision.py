@@ -183,6 +183,7 @@ def test_needs_vision_ignores_inside_words(text):
 def test_name_inside_word_not_treated_as_amount():
     assert normalize_ingredient("두반장") == "두반장"
     assert normalize_ingredient("두반장 한 병") == "두반장"
+    assert normalize_ingredient("두부 하나") == "두부"
 
 
 @pytest.mark.parametrize("label, reply, expected", [

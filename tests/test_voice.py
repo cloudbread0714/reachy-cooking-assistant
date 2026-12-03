@@ -19,6 +19,7 @@ def test_whisper_hallucination_dropped():
     assert stt.clean_text("계란") == "계란"  # 한 단어 대답은 살림
     assert stt.clean_text("타이머.") == "타이머."
     assert stt.clean_text("파") == "파"  # 힌트 안 글자라도 살림
+    assert stt.clean_text("계란, 간장") == "계란, 간장"  # 추가 힌트 섞인 정상 나열은 살림
 
 
 def test_low_confidence_segment_dropped():
