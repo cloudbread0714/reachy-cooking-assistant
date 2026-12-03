@@ -129,14 +129,16 @@ def _check_missing_ingredients(required: list[str]) -> list[str]:
     return missing
 
 
+def _particle(word: str, batchim: str, no_batchim: str) -> str:
+    """받침 있으면 batchim, 없으면 no_batchim. ("두부조림" → 은, "계란말이" → 는)"""
+    last = word[-1] if word else ""
+    if "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0:
+        return batchim
+    return no_batchim
+
+
 def _subject_particle(word: str) -> str:
-    """받침 유무에 따라 한국어 주격 조사 '이' 또는 '가'를 반환한다."""
-    if not word:
-        return "가"
-    last = word[-1]
-    if "가" <= last <= "힣":
-        return "이" if (ord(last) - ord("가")) % 28 != 0 else "가"
-    return "가"
+    return _particle(word, "이", "가")
 
 
 def _say_step(lines: tuple[str, ...] = NEXT) -> str:
@@ -162,7 +164,7 @@ def start_cooking(params: dict) -> ToolResult:
         missing_text = ", ".join(missing)
         particle = _subject_particle(missing[-1])
         return ToolResult(
-            say=f"지금 {missing_text}{particle} 없어서 {recipe}는 만들 수 없어. 다른 거 만들어볼까?",
+            say=f"지금 {missing_text}{particle} 없어서 {recipe}{_particle(recipe, "은", "는")} 만들 수 없어. 다른 거 만들어볼까?",
             emotion="shake",
         )
 

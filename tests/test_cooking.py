@@ -93,6 +93,12 @@ def test_guess_required_from_name():
     assert cooking._guess_required("연어 스테이크") == ["연어"]
 
 
+def test_missing_message_topic_particle():
+    ingredients._save([])
+    res = cooking.start_cooking({"recipe": "두부조림"})
+    assert "두부조림은 만들 수 없어" in res.say
+
+
 def test_unknown_recipe_without_steps():
     result = cooking.start_cooking({"recipe": "없는요리", "steps": None})
     assert result.emotion == "confused" and cooking.as_context() is None
