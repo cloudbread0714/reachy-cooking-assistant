@@ -12,7 +12,7 @@ from core.config import DATA_DIR
 from core.schema import ToolResult
 from rag.search import find_by_name
 from tools import ingredients
-from vision.names import normalize_ingredient
+from vision.names import ALIASES, known_names, normalize_ingredient
 
 GENERATED_DIR = DATA_DIR / "generated_recipes"  # LLM 이 만든 레시피 (각자 로컬)
 
@@ -62,6 +62,21 @@ def _save_generated(recipe: str, steps: list[str], required: list[str] | None = 
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+# 레시피 데이터엔 없지만 요리 이름에 자주 나오는 주재료
+EXTRA_MAIN = ("연어", "새우", "고등어", "오징어", "문어", "전복", "관자", "장어", "양고기", "오리", "랍스터")
+
+
+def _guess_required(recipe: str) -> list[str]:
+    """LLM 이 재료 안 줬을 때 요리 이름에서 주재료 추측. ("연어 스테이크" → 연어)"""
+    compact = recipe.replace(" ", "")
+    candidates = sorted({*known_names(), *ALIASES, *EXTRA_MAIN}, key=len, reverse=True)
+    found: list[str] = []
+    for word in candidates:
+        if len(word) >= 2 and word in compact and not any(word in f for f in found):
+            found.append(word)
+    return list(dict.fromkeys(normalize_ingredient(w) for w in found))
+
+
 def _find_recipe_info(
     recipe: str,
     generated: list[str] | None,
@@ -72,11 +87,15 @@ def _find_recipe_info(
         found = find_by_name(recipe, folder)
         if found and found.get("steps"):
             req = [x.strip() for x in found.get("ingredients") or [] if isinstance(x, str) and x.strip()]
+            if not req and folder is not None:  # 예전에 재료 없이 저장된 생성 레시피
+                req = _guess_required(found["name"])
             return found["name"], found["steps"], req, False
 
     req_list = [
         x.strip() for x in (generated_ingredients or []) if isinstance(x, str) and x.strip()
     ]
+    if not req_list:  # 재료 확인 없이 요리 시작하는 것 막기
+        req_list = _guess_required(recipe)
     return recipe, generated, req_list, True
 
 

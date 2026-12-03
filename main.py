@@ -7,9 +7,11 @@
 """
 
 import argparse
+import re
 from datetime import date
 
 from core import llm
+from core.schema import Action
 from robot.connection import connect
 from motion.emotions import EmotionPlayer
 from tools import cooking, ingredients, preferences
@@ -18,12 +20,36 @@ from vision.camera import capture_best_frame, needs_vision, prepare_camera
 from voice.stt import listen
 from voice.tts import speak
 
-EXIT_WORDS = ("종료", "잘 가", "잘가", "끝내자", "그만 끝내자")
+# 공백·문장부호 뺀 형태로 비교 (Whisper 가 "잘가.", "잘 가요!" 처럼 다르게 받아씀)
+EXIT_WORDS = ("종료", "잘가", "잘가요", "잘있어", "리치잘가", "끝내자", "그만끝내자", "안녕히계세요", "바이바이")
+
+# 요리 중 단계 명령은 LLM 안 거치고 바로 처리 (빠르고 오인식 없음)
+STEP_COMMANDS = {
+    "next_step": ("다음", "다음단계", "다음거", "다음꺼", "넘어가", "넘어가자", "다했어", "다됐어", "됐어", "했어"),
+    "prev_step": ("이전", "이전단계", "전단계", "아까뭐였지", "뒤로"),
+    "repeat_step": ("다시", "다시말해줘", "다시한번", "뭐라고", "한번더"),
+    "stop_cooking": ("그만", "그만할래", "요리그만", "그만하자", "중단", "멈춰"),
+}
+
+
+def _compact(user_text: str) -> str:
+    return re.sub(r"[\s.,!?~]", "", user_text)
 
 
 def is_exit(user_text: str) -> bool:
     """문장 전체가 종료 명령일 때만 True. ("잘 가르쳐 줘"는 종료 아님)"""
-    return user_text.strip(" .!?~") in EXIT_WORDS
+    return _compact(user_text) in EXIT_WORDS
+
+
+def step_command(user_text: str) -> str | None:
+    """요리 중이고 문장 전체가 단계 명령이면 action 이름."""
+    if cooking.as_context() is None:
+        return None
+    text = _compact(user_text)
+    for name, words in STEP_COMMANDS.items():
+        if text in words:
+            return name
+    return None
 
 
 def build_context() -> dict:
@@ -40,6 +66,11 @@ NO_CAMERA = ("confused", "카메라가 안 보여. 연결돼 있는지 확인해
 
 def respond(user_text: str) -> tuple[str, str]:
     """한 턴 처리 → (emotion, say)."""
+    step = step_command(user_text)
+    if step:
+        result = dispatch(Action(name=step))
+        return result.emotion or "nod", result.say or ""
+
     image = None
     if needs_vision(user_text):
         image = capture_best_frame()
@@ -87,7 +118,7 @@ def main() -> None:
                 continue
             if is_exit(user_text):
                 motion.play("sad")
-                speak("다음에 또 보자!")
+                speak("벌써 가? 아쉽다. 오늘 같이 해서 재밌었어, 다음에 또 보자!")
                 motion.wait()
                 break
             turn(user_text, motion)

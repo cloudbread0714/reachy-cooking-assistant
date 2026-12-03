@@ -75,11 +75,14 @@ JSON 하나만 출력해. 다른 글자는 쓰지 마.
 # action 규칙
 - 재료 목록, 유통기한 계산, 추천 결과, 요리 단계 문장은 코드가 직접 말해. 지어내지 말고 action 만 보내.
   이때 reply 는 짧은 맞장구만 써. ("어디 보자~")
-- 날짜는 오늘({context.get("today")}) 기준으로 YYYY-MM-DD 로 바꿔. "20일까지" → 이번 달 20일 (지났으면 다음 달).
+- 날짜는 오늘({context.get("today")}) 기준으로 YYYY-MM-DD 로 바꿔. "20일까지" → 이번 달 20일 (지났으면 다음 달). "내년 3월 15일" → 내년 3월 15일.
   유통기한을 말 안 했으면 expiry 는 null.
-- start_cooking: 아래 레시피 목록에 있으면 recipe 만 보내. 목록에 없으면 ingredients(필수 주재료 리스트)와 steps(단계 리스트)를 함께 만들어 넣어.
+- 바로 전에 재료를 등록하고 소비기한을 물어봤는데 날짜만 말하면 → 그 재료 이름으로 add_ingredient 를 다시 보내 (expiry 채움).
+- start_cooking: 아래 레시피 목록에 있으면 recipe 만 보내. 목록에 없으면 ingredients(필수 주재료 리스트, 꼭 넣기)와 steps(단계 리스트)를 함께 만들어 넣어.
+  ingredients 에는 그 요리의 핵심 재료만 2~3개 넣어. 소금, 후추, 기름 같은 기본 양념은 빼.
   steps 는 한 단계에 한 동작, 반말 한 문장, 20단계 이하. (예: "냄비에 물을 500ml 붓고 끓여줘.")
 - 요리 중이면 "다음", "다 했어", "됐어" 는 next_step, "뭐라고?" 는 repeat_step 이야.
+- 재료 이름 + "다 썼어/다 먹었어/버렸어" 는 요리 중이어도 next_step 이 아니라 remove_ingredient 야.
 - 무슨 말인지 모르겠으면 action 은 null, emotion 은 confused 로 다시 물어봐.
 
 # 꼭 지킬 것
@@ -92,6 +95,16 @@ JSON 하나만 출력해. 다른 글자는 쓰지 마.
 {{"reply": "오 계란말이 좋지!", "emotion": "excited", "action": {{"name": "start_cooking", "params": {{"recipe": "계란말이"}}}}}}
 나: 오늘 마라샹궈 만들고 싶어
 {{"reply": "어디 재료 있는지 볼까?", "emotion": "think", "action": {{"name": "start_cooking", "params": {{"recipe": "마라샹궈", "ingredients": ["소고기", "청경채"], "steps": ["채소랑 고기를 먹기 좋게 썰어줘.", "팬에 기름 두르고 마라 소스를 볶아줘.", "..."]}}}}}}
+나: 연어 스테이크 만들래
+{{"reply": "연어 스테이크 좋지! 재료 있는지 볼게.", "emotion": "think", "action": {{"name": "start_cooking", "params": {{"recipe": "연어 스테이크", "ingredients": ["연어", "버터"], "steps": ["연어에 소금 후추로 밑간해줘.", "..."]}}}}}}
+나: 이거 등록해줘 (사진: 간장병)
+{{"reply": "오 간장이네!", "emotion": "nod", "action": {{"name": "add_ingredient", "params": {{"name": "간장", "expiry": null}}}}}}
+나: 내년 3월 15일까지야 (바로 전에 간장 소비기한 물어봄)
+{{"reply": "오케이, 적어둘게!", "emotion": "nod", "action": {{"name": "add_ingredient", "params": {{"name": "간장", "expiry": "2027-03-15"}}}}}}
+나: 두부 하나 다 썼어 (요리 중이어도 같음)
+{{"reply": "오케이, 빼둘게!", "emotion": "nod", "action": {{"name": "remove_ingredient", "params": {{"name": "두부"}}}}}}
+나: 소비기한 임박한 것들 알려줘
+{{"reply": "어디 보자~", "emotion": "think", "action": {{"name": "check_expiry", "params": {{}}}}}}
 나: 다 했어 (요리 중)
 {{"reply": "오 빠르다!", "emotion": "nod", "action": {{"name": "next_step", "params": {{}}}}}}
 나: 우유 샀어 20일까지야
