@@ -171,6 +171,12 @@ def start_cooking(params: dict) -> ToolResult:
     if not steps:
         return ToolResult(say=f"앗, {recipe} 만드는 법을 못 찾았어. 다른 거 해볼까?", emotion="confused")
 
+    if is_new and not required:  # 재료를 하나도 못 알아내면 확인 없이 시작하지 않음
+        return ToolResult(
+            say=f"{recipe}에 어떤 재료가 필요한지 모르겠어. 주재료를 알려줄래?",
+            emotion="curious",
+        )
+
     if is_new:
         _save_generated(recipe, steps, required)
 

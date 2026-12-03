@@ -89,6 +89,14 @@ def test_llm_recipe_without_ingredients_guesses_from_name():
     assert cooking.as_context() is None
 
 
+def test_llm_recipe_with_no_guessable_ingredient_asks_first():
+    # 이름에서도 재료를 못 찾으면 요리 시작 안 하고 재료를 물어봄
+    ingredients._save([{"name": "두부", "expiry": "2099-12-31"}])
+    res = cooking.start_cooking({"recipe": "아무거나볶음", "steps": ["볶아줘."]})
+    assert res.emotion == "curious" and "재료" in res.say
+    assert cooking.as_context() is None
+
+
 def test_guess_required_from_name():
     assert cooking._guess_required("연어 스테이크") == ["연어"]
 
