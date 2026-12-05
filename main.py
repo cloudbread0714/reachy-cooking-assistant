@@ -146,9 +146,6 @@ def main() -> None:
     parser.add_argument("--no-ptt", action="store_true", help="스페이스바 대신 자동 음성 감지로 실행")
     args = parser.parse_args()
 
-    embedding.warm_up()  # 의미 검색 모델·벡터 DB 미리 로딩 (백그라운드)
-    classifier.warm_up()  # 재료 분류 CNN 미리 로딩 (모델 있을 때만)
-    llm.warm_up()  # 로컬 LLM(Ollama) 미리 올림 (첫 질문 10초 → 1~2초)
     if not prepare_camera():
         print("⚠️ 카메라를 못 찾음. 사진 질문에는 카메라 확인 안내만 함 (.env 의 CAMERA_INDEX 확인)")
 
@@ -157,6 +154,10 @@ def main() -> None:
         motion.play("happy")
         speak("안녕! 오늘은 뭘 도와줄까?")
         motion.wait()
+        # 무거운 모델 로딩은 인사 끝난 뒤에. 같이 하면 CPU 를 뺏겨서 인사 소리가 끊기고 모션이 시간 초과남
+        embedding.warm_up()  # 의미 검색 모델·벡터 DB 미리 로딩 (백그라운드)
+        classifier.warm_up()  # 재료 분류 CNN 미리 로딩 (모델 있을 때만)
+        llm.warm_up()  # 로컬 LLM(Ollama) 미리 올림 (첫 질문 10초 → 1~2초)
 
         while True:
             try:
