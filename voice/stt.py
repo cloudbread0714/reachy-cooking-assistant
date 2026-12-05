@@ -33,7 +33,7 @@ BASE_HINTS = (
     "김치찌개, 된장찌개, 계란말이, 파스타, 소비기한, 유통기한, 레시피, 타이머"
 )
 # 시연용 추가 단어. 인식만 돕고 "힌트 따라 하기" 판정엔 안 씀 ("계란, 간장" 같은 정상 나열 살림)
-EXTRA_HINTS = "간장, 연어 스테이크, 프렌치토스트, 임박, 등록"
+EXTRA_HINTS = "간장, 연어 스테이크, 프렌치토스트, 두부조림, 임박, 등록"
 PROMPT = f"{BASE_HINTS}, {EXTRA_HINTS}"
 HINT_WORDS = set(BASE_HINTS.split(", "))
 
