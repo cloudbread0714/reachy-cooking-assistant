@@ -21,4 +21,5 @@ data/vision_samples/
 data/vector_db/
 data/vision_dataset/
 data/vision_dataset_raw/
+data/vision_dataset_rejected/
 data/models/

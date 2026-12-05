@@ -67,6 +67,14 @@ class ToolResult:
 FALLBACK = Response(reply="다시 말해줄래?", emotion="confused", action=None)
 
 
+# 이모지는 TTS 가 이상하게 읽음. 로컬 LLM(gemma3:4b)이 금지해도 가끔 넣어서 코드로 지움
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
+
+
+def strip_emoji(text: str) -> str:
+    return re.sub(r"\s{2,}", " ", _EMOJI.sub("", text)).strip()
+
+
 def _strip_code_fence(text: str) -> str:
     match = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
     return match.group(1) if match else text
@@ -82,14 +90,14 @@ def parse_response(raw: str) -> Response:
         return FALLBACK
 
     reply = data.get("reply")
-    if not isinstance(reply, str) or not reply.strip():
+    if not isinstance(reply, str) or not strip_emoji(reply):
         return FALLBACK
 
     emotion = data.get("emotion")
     if emotion not in EMOTIONS:
         emotion = DEFAULT_EMOTION
 
-    return Response(reply=reply.strip(), emotion=emotion, action=_parse_action(data.get("action")))
+    return Response(reply=strip_emoji(reply), emotion=emotion, action=_parse_action(data.get("action")))
 
 
 def _parse_action(raw: Any) -> Action | None:

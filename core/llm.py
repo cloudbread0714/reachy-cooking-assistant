@@ -1,12 +1,20 @@
-"""LLM 호출. (담당: 강준형)
+"""LLM 호출. (담당: 강준형, 로컬 LLM 연결: 강유진)
 
-Gemini 에 말(+사진)과 최근 대화를 보내고 JSON 응답을 Response 로 바꿈.
+말(+사진)과 최근 대화를 보내고 JSON 응답을 Response 로 바꿈.
+- 기본은 Ollama 로컬 gemma3:4b (M4 노트북에서 텍스트 1.4초 vs Gemini 무료 7초, 직접 측정)
+- Ollama 가 안 켜져 있거나(Windows 등) 오류 나면 그 턴은 Gemini 로 넘어감
+- LLM_BACKEND=gemini 면 처음부터 Gemini 만 씀
 """
 
+import base64
 import json
+import logging
+import threading
 import time
+import urllib.error
+import urllib.request
 
-from core.config import GEMINI_API_KEY, GEMINI_MODEL
+from core.config import GEMINI_API_KEY, GEMINI_MODEL, LLM_BACKEND, OLLAMA_MODEL, OLLAMA_URL
 from core.prompt import build_system_prompt
 from core.schema import FALLBACK, Response, parse_response
 
@@ -15,6 +23,11 @@ TEMPERATURE = 0.4
 MAX_HISTORY_TURNS = 4   # "두 번째 거 할래" 처럼 앞 대화 가리키는 말 이해용
 RETRY_WAITS = (1, 3)    # 503(서버 붐빔) / 429(한도) 면 기다렸다 다시
 TIMEOUT_SEC = 15        # 한 번 요청 최대 대기
+OLLAMA_TIMEOUT_SEC = 30  # 로컬은 사진 질문이 4~5초, 처음 로딩이 10초 정도
+OLLAMA_KEEP_ALIVE = "30m"  # 시연 중에 모델이 메모리에서 내려가지 않게
+
+log = logging.getLogger(__name__)
+_ollama_down = False  # 연결 자체가 안 되면 (설치 안 됨) 이후 턴은 바로 Gemini
 
 _client = None
 _history: list[tuple[str, str]] = []  # (사용자 말, 리치가 실제로 한 말)
@@ -76,12 +89,97 @@ def _generate(contents: list, system: str) -> str:
     return ""
 
 
+def use_ollama() -> bool:
+    return LLM_BACKEND == "ollama" and not _ollama_down
+
+
+def _ollama_messages(user_text: str, image: bytes | None, system: str) -> list[dict]:
+    messages = [{"role": "system", "content": system}]
+    for user, said in _history:
+        messages.append({"role": "user", "content": user})
+        messages.append({"role": "assistant", "content": json.dumps({"reply": said}, ensure_ascii=False)})
+    last = {"role": "user", "content": user_text}
+    if image:
+        last["images"] = [base64.b64encode(image).decode()]
+    messages.append(last)
+    return messages
+
+
+def _ollama_post(path: str, body: dict, timeout: float) -> dict:
+    req = urllib.request.Request(
+        OLLAMA_URL + path, json.dumps(body).encode(), {"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def _ollama(user_text: str, image: bytes | None, system: str) -> str:
+    """Ollama /api/chat. 5xx 는 한 번 다시 (측정 중 한 번 500 이 났었음)."""
+    global _ollama_down
+    body = {
+        "model": OLLAMA_MODEL,
+        "messages": _ollama_messages(user_text, image, system),
+        "format": "json",
+        "stream": False,
+        "options": {"temperature": TEMPERATURE},
+        "keep_alive": OLLAMA_KEEP_ALIVE,
+    }
+    for attempt in range(2):
+        try:
+            return _ollama_post("/api/chat", body, OLLAMA_TIMEOUT_SEC)["message"]["content"]
+        except urllib.error.HTTPError as error:
+            if error.code < 500 or attempt == 1:
+                raise
+        except urllib.error.URLError:  # 연결 거부 = Ollama 안 켜짐. 다음 턴부터는 바로 Gemini
+            _ollama_down = True
+            raise
+    return ""
+
+
+def warm_up() -> None:
+    """프로그램 시작할 때 백그라운드로 로컬 모델 미리 올림 (첫 질문 10초 → 1~2초)."""
+    if not use_ollama():
+        return
+
+    def _run() -> None:
+        global _ollama_down
+        try:
+            _ollama_post("/api/generate", {"model": OLLAMA_MODEL, "keep_alive": OLLAMA_KEEP_ALIVE}, 120)
+        except urllib.error.HTTPError as error:  # 모델이 안 받아져 있음 등
+            log.warning("로컬 LLM(%s) 준비 실패 %s → Gemini 사용 (ollama pull %s)", OLLAMA_MODEL, error.code, OLLAMA_MODEL)
+            _ollama_down = True
+        except Exception:  # 연결 안 됨 = Ollama 안 켜짐
+            _ollama_down = True
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _gemini_answer(user_text: str, image: bytes | None, system: str) -> str | None:
+    return _generate(_contents(user_text, image), system) if GEMINI_API_KEY else None
+
+
 def ask(user_text: str, context: dict, image: bytes | None = None) -> Response:
     """말(+사진 JPEG) → Response."""
-    if not GEMINI_API_KEY:
-        return Response(reply=f"(mock) {user_text}")  # 키 없으면 다른 모듈 테스트용
-
-    raw = _generate(_contents(user_text, image), build_system_prompt(context))
+    # CNN 힌트는 사진마다 바뀌어서 시스템 프롬프트 끝(사용자 말 뒤)에 붙임.
+    # 시스템 프롬프트 중간에 있으면 Ollama 가 프롬프트 캐시를 못 써서 사진 질문이 4.6초 → 11초로 느려졌음
+    hint = context.get("vision_hint")
+    system = build_system_prompt({**context, "vision_hint": None})
+    asked = f"{user_text}\n(사진 분류 모델(CNN) 판단: {hint})" if hint else user_text
+    raw = None
+    if use_ollama():
+        try:
+            raw = _ollama(asked, image, system)
+        except Exception as error:  # 로컬 실패해도 대화는 이어지게
+            if not GEMINI_API_KEY and not _ollama_down:
+                raise
+            print(f"⚠️ 로컬 LLM 실패 ({error.__class__.__name__}) → Gemini 로 대답")
+        if raw is not None and parse_response(raw) is FALLBACK and GEMINI_API_KEY:
+            print(f"⚠️ 로컬 LLM 응답 해석 실패 → Gemini 로 다시: {raw!r}")
+            raw = None
+    if raw is None:
+        raw = _gemini_answer(asked, image, system)
+    if raw is None:
+        return Response(reply=f"(mock) {user_text}")  # 키도 로컬 LLM 도 없으면 다른 모듈 테스트용
     response = parse_response(raw)
     if response is FALLBACK:
         print(f"⚠️ LLM 응답 해석 실패: {raw!r}")  # 프롬프트 고칠 때 보기
