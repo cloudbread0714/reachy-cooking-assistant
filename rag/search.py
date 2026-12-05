@@ -10,6 +10,7 @@ from typing import Any
 
 from core.config import DATA_DIR
 from core.schema import EXPIRY_SOON_DAYS
+from rag import embedding
 
 try:
     from vision.names import normalize_ingredient
@@ -114,6 +115,15 @@ def find_by_name(name: str, recipes_dir: Path | None = None) -> dict[str, Any] |
     return None
 
 
+def _negation_blocked(recipe: dict[str, Any], query: str) -> bool:
+    """'안 매운 거'처럼 빼 달라는 질의에 걸리는 레시피. 의미 검색도 이걸 못 살리게 따로 둠."""
+    q_compact = _compact(query)
+    if any(k in q_compact for k in ("안매운", "순한", "담백")):
+        tags_compact = [_compact(str(t)) for t in recipe.get("tags", [])]
+        return any("매운" in t or "매콤" in t for t in tags_compact)
+    return False
+
+
 def _score_query(recipe: dict[str, Any], query: str) -> float:
     """사용자 질의(예: '매운 거', '간단한 아침')와 레시피의 연관도를 0.0~1.0으로 계산한다."""
     q_compact = _compact(query)
@@ -127,9 +137,8 @@ def _score_query(recipe: dict[str, Any], query: str) -> float:
     optional_compact = [_compact(i) for i in recipe.get("optional", [])]
     searchable_blob = " ".join([name_compact, *tags_compact, *ingredients_compact, *optional_compact])
 
-    if any(k in q_compact for k in ("안매운", "순한", "담백")):
-        if any("매운" in t or "매콤" in t for t in tags_compact):
-            return 0.0
+    if _negation_blocked(recipe, query):
+        return 0.0
 
     score = 0.0
 
@@ -294,7 +303,11 @@ def search_recipes(
     dislike_terms = [x.strip() for x in (dislikes or []) if isinstance(x, str) and x.strip()]
     ranked: list[tuple[float, float, int, int, str, dict[str, Any]]] = []
 
-    for recipe in load_recipes(recipes_dir):
+    recipes = load_recipes(recipes_dir)
+    # 의미 검색 유사도 (라이브러리 없으면 {} → 키워드 점수만)
+    sims = embedding.similarities(cleaned_query, recipes) if cleaned_query else {}
+
+    for recipe in recipes:
         if any(_match_preference_strength(recipe, d_term) >= 0.8 for d_term in dislike_terms):
             continue
         req = [normalize_ingredient(x) for x in recipe.get("ingredients", []) if isinstance(x, str)]
@@ -335,6 +348,9 @@ def search_recipes(
 
         if cleaned_query is not None:
             q_score = _score_query(recipe, cleaned_query)
+            # 키워드·의미 점수 중 큰 쪽. 키워드가 못 잡은 표현("해장할 만한 거")만 의미 점수로 살아남음
+            if recipe["name"] in sims and not _negation_blocked(recipe, cleaned_query):
+                q_score = max(q_score, embedding.semantic_score(sims[recipe["name"]]))
             if q_score <= 0.0:
                 continue
             total_score = base_score * 0.65 + q_score * 0.35

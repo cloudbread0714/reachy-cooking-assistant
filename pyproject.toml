@@ -17,6 +17,13 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest"]
+dl = [
+    "chromadb>=1.5.9",
+    "matplotlib>=3.11.2",
+    "scikit-learn>=1.9.1",
+    "sentence-transformers>=6.3.0",
+    "tensorflow>=2.22.0",
+]
 
 [tool.uv]
 package = false

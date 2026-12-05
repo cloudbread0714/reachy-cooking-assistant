@@ -14,8 +14,10 @@ from core import llm
 from core.schema import Action
 from robot.connection import connect
 from motion.emotions import EmotionPlayer
+from rag import embedding
 from tools import cooking, ingredients, preferences
 from tools.dispatcher import dispatch
+from vision import classifier
 from vision.camera import capture_best_frame, needs_vision, prepare_camera
 from voice.stt import listen
 from voice.tts import speak
@@ -76,7 +78,12 @@ def respond(user_text: str) -> tuple[str, str]:
         image = capture_best_frame()
         if image is None:  # 사진 없이 LLM 에 물으면 지어내니까 여기서 멈춤
             return NO_CAMERA
-    response = llm.ask(user_text, build_context(), image)
+    context = build_context()
+    if image:
+        context["vision_hint"] = classifier.hint(image)  # 학습한 CNN 판단 (참고용, 없으면 None)
+        if context["vision_hint"]:
+            print(f"   [CNN] {context['vision_hint']}")
+    response = llm.ask(user_text, context, image)
     result = dispatch(response.action)
     return result.emotion or response.emotion, result.say or response.reply
 
@@ -100,13 +107,15 @@ def main() -> None:
     parser.add_argument("--no-ptt", action="store_true", help="스페이스바 대신 자동 음성 감지로 실행")
     args = parser.parse_args()
 
+    embedding.warm_up()  # 의미 검색 모델·벡터 DB 미리 로딩 (백그라운드)
+    classifier.warm_up()  # 재료 분류 CNN 미리 로딩 (모델 있을 때만)
     if not prepare_camera():
         print("⚠️ 카메라를 못 찾음. 사진 질문에는 카메라 확인 안내만 함 (.env 의 CAMERA_INDEX 확인)")
 
     with connect(use_robot=not args.no_robot) as mini:
         motion = EmotionPlayer(mini)
         motion.play("happy")
-        speak("안녕! 오늘은 뭐 만들어볼까?")
+        speak("안녕! 오늘은 뭘 도와줄까?")
         motion.wait()
 
         while True:
