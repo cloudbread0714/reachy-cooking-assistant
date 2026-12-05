@@ -185,14 +185,27 @@ def save_confusion(y_true, y_pred, labels: list[str], path: Path, title: str) ->
             break
     plt.rcParams["axes.unicode_minus"] = False
 
-    fig, ax = plt.subplots(figsize=(1.0 * len(labels) + 3, 1.0 * len(labels) + 2))
+    many = len(labels) > 15  # 클래스가 많으면 칸 숫자는 빼고 색만 (숫자가 겹쳐서 안 보임)
+    side = min(1.0 * len(labels) + 3, 16)
+    fig, ax = plt.subplots(figsize=(side, side - 1))
     ConfusionMatrixDisplay.from_predictions(
-        y_true, y_pred, labels=list(range(len(labels))), display_labels=labels, ax=ax, colorbar=False
+        y_true, y_pred, labels=list(range(len(labels))), display_labels=labels, ax=ax,
+        colorbar=many, include_values=not many, xticks_rotation=90 if many else "horizontal",
     )
+    if many:
+        ax.tick_params(labelsize=7)
     ax.set_title(title)
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)
+
+
+def most_confused(y_true, y_pred, labels: list[str], n: int = 10) -> list[dict]:
+    """가장 많이 헷갈린 (정답, 예측) 쌍. 클래스가 많으면 혼동행렬 그림보다 이게 읽기 쉬움."""
+    from collections import Counter
+
+    pairs = Counter((int(t), int(p)) for t, p in zip(y_true, y_pred) if t != p)
+    return [{"true": labels[t], "pred": labels[p], "count": c} for (t, p), c in pairs.most_common(n)]
 
 
 # ---------------------------------------------------------------- 실행
@@ -220,6 +233,7 @@ def train_once(arch: str, epochs: int, batch: int) -> None:
         "epochs_run": len(history.history["loss"]),
         "train_accuracy": round(float(accuracy_score(y_tr, pred_tr)), 4),
         "test_accuracy": round(float(accuracy_score(y_te, pred_te)), 4),
+        "most_confused": most_confused(y_te, pred_te, labels),
         "per_class": classification_report(
             y_te, pred_te, labels=list(range(len(labels))), target_names=labels, output_dict=True, zero_division=0
         ),

@@ -20,6 +20,20 @@ from vision.train_cnn import LABELS_PATH, MODEL_PATH, load_image
 BACKGROUND = "없음"   # 재료 없이 찍은 배경 클래스 이름 (vision/collect.py 로 모을 때 같은 이름)
 MIN_CONFIDENCE = 0.6  # 이보다 낮으면 "모르겠음" 으로 보고 힌트 안 줌
 TOP_K = 3
+MAX_LISTED = 10     # 아는 재료가 이보다 많으면 목록 대신 개수만 알려 줌
+
+# 사람이 봐도 헷갈리는 재료 묶음. 사진 정리 전 60가지 학습 결과 test 에서 서로 가장 많이 틀린 쌍들
+# (data/models/transfer_report.json 의 most_confused). 정리 후에도 토마토, 오이, 소시지 쪽은 계속 헷갈려서 그대로 둠.
+# 이 묶음이면 CNN 은 이름을 정하지 않고 후보만 넘겨서 LLM 이 사진을 직접 보고 고르게 함
+CONFUSABLE = [
+    {"감자", "고구마"},
+    {"애호박", "오이", "청양고추"},
+    {"토마토", "방울토마토"},
+    {"햄", "소시지", "베이컨"},
+    {"소고기", "돼지고기"},
+    {"양배추", "배추"},
+    {"소면", "당면"},
+]
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -77,10 +91,18 @@ def hint(jpeg: bytes) -> str | None:
     label, prob = top[0]
     if label == BACKGROUND:
         return f"재료가 안 보임 ({BACKGROUND} {prob:.0%})"
+    group = next((g for g in CONFUSABLE if label in g), None)
+    if group:
+        names = [label] + sorted(group - {label})
+        return f"{', '.join(names)} 중 하나 (CNN 이 잘 구분 못 하는 재료라 사진을 보고 직접 판단)"
     guess = ", ".join(f"{name} {p:.0%}" for name, p in top if name != BACKGROUND and p >= 0.05)
-    # 처음 보는 재료(오이 등)도 아는 재료 중 하나로 확신해서, 아는 재료 목록을 같이 넘김
+    # 처음 보는 재료도 아는 재료 중 하나로 확신할 수 있어서, 아는 재료 범위를 같이 넘김
     known = [name for name in _labels if name != BACKGROUND]
-    return f"{guess} (이 모델은 {', '.join(known)}만 구분함)" if known else guess
+    if not known:
+        return guess
+    if len(known) > MAX_LISTED:  # 60가지를 다 나열하면 프롬프트만 길어져서 개수만
+        return f"{guess} (이 모델은 주방 재료 {len(known)}가지만 구분함)"
+    return f"{guess} (이 모델은 {', '.join(known)}만 구분함)"
 
 
 def warm_up() -> None:

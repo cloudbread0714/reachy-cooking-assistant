@@ -27,6 +27,12 @@ def test_hint_tells_known_labels(monkeypatch: pytest.MonkeyPatch) -> None:
     assert classifier.hint(b"jpg") == "대파 98% (이 모델은 간장, 대파만 구분함)"
 
 
+def test_hint_counts_labels_when_many(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(classifier, "predict", _fake([("대파", 0.98)]))
+    monkeypatch.setattr(classifier, "_labels", [f"재료{i}" for i in range(60)] + [classifier.BACKGROUND])
+    assert classifier.hint(b"jpg") == "대파 98% (이 모델은 주방 재료 60가지만 구분함)"
+
+
 def test_hint_none_when_unsure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(classifier, "predict", _fake([("간장", 0.45), ("두부", 0.40)]))
     assert classifier.hint(b"jpg") is None
@@ -99,3 +105,18 @@ def test_load_sets_model_and_labels_together(monkeypatch: pytest.MonkeyPatch, tm
     _model_files(monkeypatch, tmp_path, '["간장", "대파", "없음"]')
     assert classifier._load() is True
     assert classifier._labels == ["간장", "대파", "없음"]
+
+
+def test_most_confused_pairs() -> None:
+    from vision.train_cnn import most_confused
+
+    labels = ["토마토", "방울토마토", "사과"]
+    pairs = most_confused([0, 0, 0, 1, 2], [1, 1, 0, 0, 2], labels)
+    assert pairs == [{"true": "토마토", "pred": "방울토마토", "count": 2},
+                     {"true": "방울토마토", "pred": "토마토", "count": 1}]
+
+
+def test_hint_defers_confusable_to_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(classifier, "predict", _fake([("감자", 0.81), ("고구마", 0.15)]))
+    monkeypatch.setattr(classifier, "_labels", ["감자", "고구마", classifier.BACKGROUND])
+    assert classifier.hint(b"jpg") == "감자, 고구마 중 하나 (CNN 이 잘 구분 못 하는 재료라 사진을 보고 직접 판단)"
