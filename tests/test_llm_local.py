@@ -131,5 +131,7 @@ def test_cnn_hint_goes_after_user_text(monkeypatch: pytest.MonkeyPatch) -> None:
     llm.ask("이거 뭐야?", {**CTX, "vision_hint": "대파 93%"}, b"jpg")
     system, last = seen[0]["messages"][0]["content"], seen[0]["messages"][-1]["content"]
     assert "대파 93%" not in system
-    assert last == "이거 뭐야?\n(사진 분류 모델(CNN) 판단: 대파 93%)"
-    assert system == llm.build_system_prompt(CTX)  # 힌트 없을 때와 같아야 캐시 재사용
+    assert last.startswith("이거 뭐야?\n(사진 분류 모델(CNN) 판단: 대파 93%)\n\n[상태]")
+    # 냉장고가 바뀌어도 시스템 프롬프트는 같아야 캐시 재사용
+    changed = {**CTX, "ingredients": [{"name": "우유", "expiry": None}]}
+    assert system == llm.build_system_prompt(changed, with_state=False)

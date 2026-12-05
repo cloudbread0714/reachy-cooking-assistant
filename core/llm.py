@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 from core.config import GEMINI_API_KEY, GEMINI_MODEL, LLM_BACKEND, OLLAMA_MODEL, OLLAMA_URL
-from core.prompt import build_system_prompt
+from core.prompt import build_system_prompt, state_text
 from core.schema import FALLBACK, Response, parse_response
 
 MODEL = GEMINI_MODEL or "gemini-flash-latest"
@@ -166,9 +166,11 @@ def ask(user_text: str, context: dict, image: bytes | None = None) -> Response:
     """말(+사진 JPEG) → Response."""
     # CNN 힌트는 사진마다 바뀌어서 시스템 프롬프트 끝(사용자 말 뒤)에 붙임.
     # 시스템 프롬프트 중간에 있으면 Ollama 가 프롬프트 캐시를 못 써서 사진 질문이 4.6초 → 11초로 느려졌음
+    # 냉장고 같은 바뀌는 상태도 같은 이유로 사용자 말 뒤에 붙임 (냉장고 바뀐 다음 턴이 8초 → 1~2초)
     hint = context.get("vision_hint")
-    system = build_system_prompt({**context, "vision_hint": None})
+    system = build_system_prompt(context, with_state=False)
     asked = f"{user_text}\n(사진 분류 모델(CNN) 판단: {hint})" if hint else user_text
+    asked += "\n\n[상태]\n" + state_text({**context, "vision_hint": None}).split("\n", 1)[1]
     global last_backend
     raw = None
     last_backend = OLLAMA_MODEL
