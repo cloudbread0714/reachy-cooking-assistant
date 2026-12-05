@@ -34,3 +34,20 @@ def test_error_in_turn_does_not_end_conversation(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert "[confused]" in out and "다시 말해줄래" in out
+
+
+def test_servings_answer_starts_cooking(monkeypatch):
+    from tools import cooking
+    cooking._reset()
+    cooking._pending.update(recipe="계란국", steps=["냄비에 물 세 컵을 끓여줘.", "계란을 풀어줘."])
+    assert main.servings_answer("음 뭐였지") == ("curious", "계란국 몇 인분 만들지 말해줘! 예를 들면 2인분.")
+    emotion, say = main.servings_answer("4인분")
+    assert "물 여섯 컵" in say and cooking.as_context()["recipe"] == "계란국"
+    cooking._reset()
+
+
+def test_servings_answer_cancel():
+    from tools import cooking
+    cooking._reset()
+    cooking._pending.update(recipe="계란국", steps=["끓여줘."])
+    assert "다음에" in main.servings_answer("아니 안 할래")[1] and cooking.awaiting_servings() is None
