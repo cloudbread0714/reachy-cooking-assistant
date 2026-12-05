@@ -112,6 +112,7 @@ def test_register_request_keeps_action() -> None:
 def test_known_recipe_starts_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main.cooking, "as_context", lambda: None)
     assert main.known_recipe_start("두부조림 만들어줘") == "두부조림"
+    assert main.known_recipe_start("계란국을 만들고 싶어") == "계란국"
     assert main.known_recipe_start("김치찌개 할래") == "김치찌개"  # "김치"보다 긴 이름 먼저
     assert main.known_recipe_start("알리오올리오 만들자") == "알리오 올리오"
     assert main.known_recipe_start("두부조림 만들 수 있어?") is None  # 질문은 LLM

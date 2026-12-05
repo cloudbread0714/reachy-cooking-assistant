@@ -8,6 +8,7 @@
 
 import argparse
 import re
+import time
 from dataclasses import replace
 from datetime import date
 
@@ -55,7 +56,7 @@ def step_command(user_text: str) -> str | None:
     return None
 
 
-START_WORDS = ("만들어줘", "만들래", "만들자", "만들어볼래", "해줘", "할래", "하자", "요리하자", "시작")
+START_WORDS = ("만들어줘", "만들래", "만들자", "만들어볼래", "만들고싶어", "해줘", "할래", "하자", "요리하자", "해먹자", "해먹을래", "시작")
 
 
 def known_recipe_start(user_text: str) -> str | None:
@@ -128,6 +129,8 @@ def drop_unasked_register(user_text: str, response: Response) -> Response:
 
 
 def turn(user_text: str, motion: EmotionPlayer) -> None:
+    start = time.monotonic()
+    llm.last_backend = None
     try:
         emotion, say = respond(user_text)
     except Exception as error:  # 한 턴 오류로 대화 안 끝나게
@@ -135,9 +138,14 @@ def turn(user_text: str, motion: EmotionPlayer) -> None:
         emotion, say = "confused", "미안, 문제가 생겼어. 다시 말해줄래?"
     llm.remember(user_text, say)
 
+    thought = time.monotonic() - start
     motion.play(emotion)  # 말하면서 움직임
     speak(say)
+    spoke = time.monotonic() - start - thought
     motion.wait()
+    # 어디서 느린지 시연 중에도 바로 보이게
+    model = f" ({llm.last_backend})" if llm.last_backend else " (LLM 안 씀)"
+    print(f"(걸린 시간: 생각 {thought:.1f}초{model}, 말하기 {spoke:.1f}초, 모션 마무리 {time.monotonic() - start - thought - spoke:.1f}초)")
 
 
 def main() -> None:
