@@ -17,6 +17,12 @@ from vision.names import ALIASES, known_names, normalize_ingredient
 GENERATED_DIR = DATA_DIR / "generated_recipes"  # LLM 이 만든 레시피 (각자 로컬)
 
 _state: dict = {"cooking": False, "recipe": "", "steps": [], "current_step": 0}
+_pending: dict = {}  # 재료 확인 끝나고 몇 인분인지 답 기다리는 요리 {"recipe", "steps"}
+
+# 레시피 단계에 적힌 양(물 세 컵 등)은 2인분 기준으로 봄. 라면은 1봉지 기준
+BASE_SERVINGS = 2
+BASE_OVERRIDE = {"라면": 1}
+MAX_SERVINGS = 10
 
 NOT_COOKING = ToolResult(say="어 우리 아직 요리 시작 안 했어! 뭐 만들어볼까?", emotion="curious")
 
@@ -28,6 +34,97 @@ DONE = ("와 {recipe} 완성! 진짜 수고했어, 맛있게 먹어!", "짜잔, 
 
 def _reset() -> None:
     _state.update(cooking=False, recipe="", steps=[], current_step=0)
+    _pending.clear()
+
+
+# ---- 몇 인분 ----
+
+_NATIVE = {"한": 1, "하나": 1, "혼자": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4,
+           "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
+_SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9, "십": 10}
+_ALONE = ("하나", "혼자", "둘", "셋", "넷", "다섯", "여섯")  # "네"(대답), "두" 처럼 헷갈리는 건 뒤에 명/인분 있어야 함
+
+
+def parse_servings(text: str) -> int | None:
+    """"2인분", "두 명", "셋이서", "혼자" → 숫자. 못 찾으면 None."""
+    t = re.sub(r"[\s.,!?~]", "", text)
+    if m := re.search(r"(\d+)(인분|명|사람|인|이서|$)", t):
+        return int(m.group(1))
+    if m := re.search(r"(" + "|".join(sorted(_SINO, key=len, reverse=True)) + r")인분", t):
+        return _SINO[m.group(1)]
+    words = "|".join(sorted(_NATIVE, key=len, reverse=True))
+    if m := re.search(r"(" + words + r")(인분|명|사람|이서|이)", t):
+        return _NATIVE[m.group(1)]
+    if "혼자" in t:
+        return 1
+    return next((_NATIVE[w] for w in _ALONE if t.startswith(w)), None)
+
+
+_COUNT_WORDS = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯", 6: "여섯", 7: "일곱", 8: "여덟", 9: "아홉", 10: "열"}
+_QTY_NUM = "|".join(sorted(_NATIVE, key=len, reverse=True)) + r"|반|\d+(?:\.\d+)?"
+# 한쪽(한 면), 10초 같은 건 양이 아니라서 단위 목록에 안 넣음
+_QTY = re.compile(r"(?<![가-힣\d])(" + _QTY_NUM + r")\s*(개|컵|숟가락|큰술|작은술|ml|g|모|봉지|장|줌)")
+
+
+def _say_amount(value: float, unit: str) -> str:
+    """6 → "여섯 컵", 1.5 → "한 컵 반", 0.5 → "반 컵". ml·g 은 숫자 그대로."""
+    if unit in ("ml", "g"):
+        return f"{round(value)}{unit}"
+    value = max(round(value * 2) / 2, 0.5)  # 반 단위로
+    whole, half = int(value), value % 1 == 0.5
+    if whole == 0:
+        return f"반 {unit}"
+    words = _COUNT_WORDS.get(whole, str(whole))
+    return f"{words} {unit} 반" if half else f"{words} {unit}"
+
+
+def scale_step(step: str, ratio: float) -> str:
+    """단계 속 양을 ratio 배로. "물 세 컵" → (ratio 2) "물 여섯 컵"."""
+    if ratio == 1:
+        return step
+
+    def repl(m: re.Match) -> str:
+        num, unit = m.group(1), m.group(2)
+        base = 0.5 if num == "반" else float(num) if num[0].isdigit() else _NATIVE[num]
+        return _say_amount(base * ratio, unit)
+
+    return _QTY.sub(repl, step)
+
+
+def _amount_note(steps: list[str]) -> str:
+    """단계에 나오는 양을 미리 모아서 말함 ("물 여섯 컵, 된장 네 숟가락")."""
+    found = [m.group(0) for step in steps for m in re.finditer(r"[가-힣]+\s+(?:" + _QTY.pattern + r")(?:\s반)?", step)]
+    found = [re.sub(r"(을|를)\s", " ", f) for f in found]
+    return ", ".join(dict.fromkeys(found))
+
+
+def awaiting_servings() -> str | None:
+    """몇 인분인지 답 기다리는 요리 이름."""
+    return _pending.get("recipe")
+
+
+def cancel_servings() -> ToolResult:
+    recipe = _pending.get("recipe", "")
+    _pending.clear()
+    return ToolResult(say=f"알겠어, {recipe}{_particle(recipe, "은", "는")} 다음에 하자! 다른 거 필요하면 말해줘.", emotion="nod")
+
+
+def set_servings(params: dict) -> ToolResult:
+    """몇 인분인지 들으면 양 바꿔서 요리 시작."""
+    if not _pending:
+        return NOT_COOKING
+    n = max(1, min(int(params.get("servings") or BASE_SERVINGS), MAX_SERVINGS))
+    recipe, steps = _pending["recipe"], _pending["steps"]
+    _pending.clear()
+    ratio = n / BASE_OVERRIDE.get(recipe, BASE_SERVINGS)
+    steps = [scale_step(s, ratio) for s in steps]
+    _state.update(cooking=True, recipe=recipe, steps=steps, current_step=0)
+    note = _amount_note(steps)
+    ready = f" {note} 준비해줘." if note else ""
+    return ToolResult(
+        say=f"{n}인분으로 할게!{ready} 총 {len(steps)}단계야. 먼저 {steps[0]}",
+        emotion="excited",
+    )
 
 
 def as_context() -> dict | None:
@@ -180,9 +277,10 @@ def start_cooking(params: dict) -> ToolResult:
     if is_new:
         _save_generated(recipe, steps, required)
 
-    _state.update(cooking=True, recipe=recipe, steps=list(steps), current_step=0)
-    first = f"{recipe} 같이 만들어보자! 총 {len(steps)}단계야. 먼저 {steps[0]}"
-    return ToolResult(say=first, emotion="excited")
+    # 바로 시작하지 않고 몇 인분인지 먼저 물어봄 (답 듣고 양을 맞춰서 시작)
+    _reset()
+    _pending.update(recipe=recipe, steps=list(steps))
+    return ToolResult(say=f"좋아, {recipe} 같이 만들자! 몇 인분 만들 거야?", emotion="excited")
 
 
 def next_step(params: dict) -> ToolResult:
@@ -216,4 +314,4 @@ def stop_cooking(params: dict) -> ToolResult:
         return NOT_COOKING
     recipe = _state["recipe"]
     _reset()
-    return ToolResult(say=f"알겠어, {recipe}는 여기서 멈출게. 다음에 또 같이 하자!", emotion="nod")
+    return ToolResult(say=f"알겠어, {recipe}{_particle(recipe, "은", "는")} 여기서 멈출게. 다음에 또 같이 하자!", emotion="nod")

@@ -84,10 +84,33 @@ def build_context() -> dict:
 
 
 NO_CAMERA = ("confused", "카메라가 안 보여. 연결돼 있는지 확인해줄래?")
+CANCEL_WORDS = ("그만", "취소", "안할래", "안해", "다음에", "아니", "됐어")
+ANY_AMOUNT = ("몰라", "아무거나", "알아서", "대충")
+
+
+def servings_answer(user_text: str) -> tuple[str, str] | None:
+    """"몇 인분 만들 거야?" 물어본 뒤의 대답 처리 (LLM 안 거침). 기다리는 중 아니면 None."""
+    recipe = cooking.awaiting_servings()
+    if recipe is None:
+        return None
+    n = cooking.parse_servings(user_text)
+    text = _compact(user_text)
+    if n is None and any(w in text for w in ANY_AMOUNT):
+        n = cooking.BASE_SERVINGS
+    if n is not None:
+        result = cooking.set_servings({"servings": n})
+        return result.emotion or "excited", result.say or ""
+    if any(w in text for w in CANCEL_WORDS):
+        result = cooking.cancel_servings()
+        return result.emotion or "nod", result.say or ""
+    return "curious", f"{recipe} 몇 인분 만들지 말해줘! 예를 들면 2인분."
 
 
 def respond(user_text: str) -> tuple[str, str]:
     """한 턴 처리 → (emotion, say)."""
+    answered = servings_answer(user_text)
+    if answered:
+        return answered
     step = step_command(user_text)
     if step:
         result = dispatch(Action(name=step))
