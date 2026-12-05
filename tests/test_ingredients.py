@@ -101,7 +101,7 @@ def test_list_ingredients_auto_alerts_soon_expiry(temp_ingredients_file: Path) -
     assert list_res.emotion == "curious"
     assert list_res.say is not None
     assert list_res.say.index("두부") < list_res.say.index("김치")
-    assert "마감 임박" in list_res.say
+    assert "두부는" in list_res.say and "먼저 써줘" in list_res.say
 
 
 def test_check_expiry_and_auto_alert_levels(temp_ingredients_file: Path) -> None:
