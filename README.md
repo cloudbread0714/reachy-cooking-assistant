@@ -5,6 +5,11 @@ Reachy Mini(시뮬레이터)로 만드는 **요리 도우미 로봇**이에요.
 - 기본 기능: 음성 대화 · 감정 표현(안테나/고개/몸통) · 시각 인식("내가 들고 있는 게 뭐야?")
 - 추가 기능: 재료 관리 · 음식 추천(레시피 검색) · 요리 단계 안내
 
+<p align="center">
+  <img src="docs/images/reachy_emotions.jpg" width="640" alt="MuJoCo 시뮬레이터에서 리치가 감정 모션을 하는 모습">
+  <br><sub>MuJoCo 시뮬레이터에서 상황별 감정 모션 (기본, excited, nod, happy, shake, curious)</sub>
+</p>
+
 ## 빠른 시작
 
 ```bash
