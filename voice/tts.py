@@ -9,9 +9,9 @@ import os
 import re
 import time
 
-from core.config import TTS_VOICE
+from core.config import TTS_PITCH, TTS_VOICE
 
-RATE = "+10%"  # 요리 중엔 조금 빠른 게 덜 답답함
+RATE = "+12%"  # 요리 중엔 조금 빠른 게 덜 답답함
 WAKE_SEC = 0.3  # 재생 전 무음. 그래도 앞이 잘리면 늘리기
 
 # 읽으면 이상한 것들: 이모지, 마크다운 기호
@@ -32,7 +32,7 @@ async def _synthesize(text: str) -> bytes:
     import edge_tts
 
     audio = bytearray()
-    async for chunk in edge_tts.Communicate(text, TTS_VOICE, rate=RATE).stream():
+    async for chunk in edge_tts.Communicate(text, TTS_VOICE, rate=RATE, pitch=TTS_PITCH).stream():
         if chunk["type"] == "audio":
             audio.extend(chunk["data"])
     return bytes(audio)

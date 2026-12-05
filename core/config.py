@@ -18,3 +18,4 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 TTS_VOICE = os.getenv("TTS_VOICE", "ko-KR-SunHiNeural")
+TTS_PITCH = os.getenv("TTS_PITCH", "+15Hz")  # 조금 높여야 로봇이 더 친근하게 들림
