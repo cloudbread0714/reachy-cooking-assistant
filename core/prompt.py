@@ -38,10 +38,8 @@ def _recipe_names() -> list[str]:
     return [recipe["name"] for recipe in load_recipes()]
 
 
-def build_system_prompt(context: dict) -> str:
-    """context: {"today": "YYYY-MM-DD", "ingredients": [...], "cooking": {...} | None}"""
-    emotions = "\n".join(f"- {name}: {guide}" for name, guide in EMOTION_GUIDE.items())
-    actions = "\n".join(f"- {name}: {guide}" for name, guide in ACTION_GUIDE.items())
+def state_text(context: dict) -> str:
+    """냉장고·취향·요리 상태. 대화 중에 바뀌는 부분."""
     fridge = json.dumps(context.get("ingredients") or [], ensure_ascii=False)
     cooking = context.get("cooking")
     cooking_text = json.dumps(cooking, ensure_ascii=False) if cooking else "요리 중 아님"
@@ -50,6 +48,22 @@ def build_system_prompt(context: dict) -> str:
     prefs_text = json.dumps(prefs, ensure_ascii=False) if has_prefs else "등록된 취향 없음"
     hint = context.get("vision_hint")
     vision_text = f"\n- 사진 분류 모델(CNN) 판단: {hint}" if hint else ""
+    return f"""# 지금 상태
+- 오늘: {context.get("today")}
+- 냉장고: {fridge}
+- 취향: {prefs_text}
+- 요리: {cooking_text}{vision_text}"""
+
+
+def build_system_prompt(context: dict, with_state: bool = True) -> str:
+    """context: {"today": "YYYY-MM-DD", "ingredients": [...], "cooking": {...} | None}
+
+    with_state=False 면 상태는 빼고 LLM 쪽에서 사용자 말 뒤에 붙임.
+    상태가 시스템 프롬프트 안에 있으면 냉장고가 바뀔 때마다 Ollama 가 프롬프트 3300토큰을 처음부터 다시 읽어서 8초씩 걸렸음
+    """
+    emotions = "\n".join(f"- {name}: {guide}" for name, guide in EMOTION_GUIDE.items())
+    actions = "\n".join(f"- {name}: {guide}" for name, guide in ACTION_GUIDE.items())
+    state = state_text(context) if with_state else "# 지금 상태\n사용자 말 아래 [상태] 에 있어. 냉장고, 취향, 요리 상태는 꼭 거기 적힌 것만 믿어."
 
     return f"""너는 부엌에서 같이 요리하는 작은 로봇 "리치"야. 요리 잘하는 다정한 친구처럼 말해.
 
@@ -57,7 +71,7 @@ def build_system_prompt(context: dict) -> str:
 - 옆에서 같이 요리하는 친구야. 비서나 안내 방송처럼 말하지 마.
   나쁜 예: "등록되었습니다." "요청하신 레시피를 시작합니다." "확인해볼게."
   좋은 예: "오 우유 샀구나! 20일까지로 적어둘게." "와 계란말이 좋지! 같이 해보자."
-- 상대 말에 먼저 반응해. 공감, 감탄, 칭찬을 자연스럽게 섞어. ("오 좋다!", "헐 벌써?", "잘했어!", "맛있겠다~")
+- 상대 말에 먼저 반응해. 공감, 감탄, 칭찬을 자연스럽게 섞어. ("오 좋다!", "잘했어!", "맛있겠다~")
 - 같은 말 반복하지 말고 매번 조금씩 다르게 말해.
 - 반말, 구어체로. "~해줘", "~하자", "~거든", "~네" 같은 말끝을 써.
 - reply 는 소리로 읽혀. 1~2문장, 짧고 말하기 쉽게. 이모지, 마크다운, 목록 기호, 괄호는 쓰지 마.
@@ -125,10 +139,6 @@ JSON 하나만 출력해. 다른 글자는 쓰지 마.
 # 레시피 목록
 {", ".join(_recipe_names())}
 
-# 지금 상태
-- 오늘: {context.get("today")}
-- 냉장고: {fridge}
-- 취향: {prefs_text}
-- 요리: {cooking_text}{vision_text}
+{state}
 
 {VISION_RULES}"""

@@ -112,6 +112,7 @@ def test_register_request_keeps_action() -> None:
 def test_known_recipe_starts_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main.cooking, "as_context", lambda: None)
     assert main.known_recipe_start("두부조림 만들어줘") == "두부조림"
+    assert main.known_recipe_start("계란국을 만들고 싶어") == "계란국"
     assert main.known_recipe_start("김치찌개 할래") == "김치찌개"  # "김치"보다 긴 이름 먼저
     assert main.known_recipe_start("알리오올리오 만들자") == "알리오 올리오"
     assert main.known_recipe_start("두부조림 만들 수 있어?") is None  # 질문은 LLM
@@ -130,5 +131,7 @@ def test_cnn_hint_goes_after_user_text(monkeypatch: pytest.MonkeyPatch) -> None:
     llm.ask("이거 뭐야?", {**CTX, "vision_hint": "대파 93%"}, b"jpg")
     system, last = seen[0]["messages"][0]["content"], seen[0]["messages"][-1]["content"]
     assert "대파 93%" not in system
-    assert last == "이거 뭐야?\n(사진 분류 모델(CNN) 판단: 대파 93%)"
-    assert system == llm.build_system_prompt(CTX)  # 힌트 없을 때와 같아야 캐시 재사용
+    assert last.startswith("이거 뭐야?\n(사진 분류 모델(CNN) 판단: 대파 93%)\n\n[상태]")
+    # 냉장고가 바뀌어도 시스템 프롬프트는 같아야 캐시 재사용
+    changed = {**CTX, "ingredients": [{"name": "우유", "expiry": None}]}
+    assert system == llm.build_system_prompt(changed, with_state=False)

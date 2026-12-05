@@ -50,12 +50,7 @@ def recommend_recipe(params: dict) -> ToolResult:
     seen_priority: set[str] = set()
 
     for recipe in matches:
-        matched = recipe.get("matched_ingredients") or []
-        if matched:
-            used_text = ", ".join(matched[:3])
-            formatted_list.append(f"{recipe['name']}({used_text} 활용)")
-        else:
-            formatted_list.append(recipe["name"])
+        formatted_list.append(recipe["name"])  # 소리로 들으면 "(대파, 계란 활용)" 이 길어서 이름만
 
         for urgent in recipe.get("urgent_ingredients") or []:
             u_name = urgent["name"]

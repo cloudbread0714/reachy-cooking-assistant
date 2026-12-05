@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 from core.config import GEMINI_API_KEY, GEMINI_MODEL, LLM_BACKEND, OLLAMA_MODEL, OLLAMA_URL
-from core.prompt import build_system_prompt
+from core.prompt import build_system_prompt, state_text
 from core.schema import FALLBACK, Response, parse_response
 
 MODEL = GEMINI_MODEL or "gemini-flash-latest"
@@ -28,6 +28,7 @@ OLLAMA_KEEP_ALIVE = "30m"  # 시연 중에 모델이 메모리에서 내려가�
 
 log = logging.getLogger(__name__)
 _ollama_down = False  # 연결 자체가 안 되면 (설치 안 됨) 이후 턴은 바로 Gemini
+last_backend: str | None = None  # 이번 턴에 실제로 대답한 모델 (느릴 때 원인 보기용)
 
 _client = None
 _history: list[tuple[str, str]] = []  # (사용자 말, 리치가 실제로 한 말)
@@ -148,8 +149,11 @@ def warm_up() -> None:
         except urllib.error.HTTPError as error:  # 모델이 안 받아져 있음 등
             log.warning("로컬 LLM(%s) 준비 실패 %s → Gemini 사용 (ollama pull %s)", OLLAMA_MODEL, error.code, OLLAMA_MODEL)
             _ollama_down = True
-        except Exception:  # 연결 안 됨 = Ollama 안 켜짐
+        except urllib.error.URLError as error:  # 연결 안 됨 = Ollama 안 켜짐
+            print(f"⚠️ 로컬 LLM(Ollama) 연결 안 됨 ({error.reason}) → 이번 실행은 Gemini 로 대답 (한 번에 7~15초)")
             _ollama_down = True
+        except Exception as error:  # 시간 초과 등은 잠깐 문제일 수 있어서 계속 로컬 씀
+            log.warning("로컬 LLM 미리 올리기 실패 (%r), 질문할 때 다시 시도", error)
 
     threading.Thread(target=_run, daemon=True).start()
 
@@ -162,10 +166,14 @@ def ask(user_text: str, context: dict, image: bytes | None = None) -> Response:
     """말(+사진 JPEG) → Response."""
     # CNN 힌트는 사진마다 바뀌어서 시스템 프롬프트 끝(사용자 말 뒤)에 붙임.
     # 시스템 프롬프트 중간에 있으면 Ollama 가 프롬프트 캐시를 못 써서 사진 질문이 4.6초 → 11초로 느려졌음
+    # 냉장고 같은 바뀌는 상태도 같은 이유로 사용자 말 뒤에 붙임 (냉장고 바뀐 다음 턴이 8초 → 1~2초)
     hint = context.get("vision_hint")
-    system = build_system_prompt({**context, "vision_hint": None})
+    system = build_system_prompt(context, with_state=False)
     asked = f"{user_text}\n(사진 분류 모델(CNN) 판단: {hint})" if hint else user_text
+    asked += "\n\n[상태]\n" + state_text({**context, "vision_hint": None}).split("\n", 1)[1]
+    global last_backend
     raw = None
+    last_backend = OLLAMA_MODEL
     if use_ollama():
         try:
             raw = _ollama(asked, image, system)
@@ -177,6 +185,7 @@ def ask(user_text: str, context: dict, image: bytes | None = None) -> Response:
             print(f"⚠️ 로컬 LLM 응답 해석 실패 → Gemini 로 다시: {raw!r}")
             raw = None
     if raw is None:
+        last_backend = "Gemini"
         raw = _gemini_answer(asked, image, system)
     if raw is None:
         return Response(reply=f"(mock) {user_text}")  # 키도 로컬 LLM 도 없으면 다른 모듈 테스트용

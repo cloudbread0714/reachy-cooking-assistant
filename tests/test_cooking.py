@@ -24,7 +24,9 @@ def fresh(tmp_path, monkeypatch):
 
 
 def test_recipe_from_data_then_next_prev_repeat():
-    start = cooking.start_cooking({"recipe": "계란말이", "steps": ["무시될 단계"]})
+    asked = cooking.start_cooking({"recipe": "계란말이", "steps": ["무시될 단계"]})
+    assert "몇 인분" in asked.say and cooking.as_context() is None
+    start = cooking.set_servings({"servings": 2})
     assert start.emotion == "excited" and "계란 네 개" in start.say
     assert cooking.as_context()["current_step"] == 1
 
@@ -36,6 +38,7 @@ def test_recipe_from_data_then_next_prev_repeat():
 
 def test_finish_after_last_step():
     cooking.start_cooking({"recipe": "계란말이"})
+    cooking.set_servings({"servings": 2})
     for _ in range(7):
         cooking.next_step({})
     assert "마지막" in cooking.repeat_step({}).say
@@ -77,7 +80,8 @@ def test_llm_steps_saved_and_reused(tmp_path):
     saved = json.loads((tmp_path / "감자수프.json").read_text(encoding="utf-8"))
     assert saved["steps"] == ["물 끓여줘.", "떡이랑 라면 넣어줘."]
 
-    again = cooking.start_cooking({"recipe": "감자수프", "steps": ["다른 순서"]})
+    cooking.start_cooking({"recipe": "감자수프", "steps": ["다른 순서"]})
+    again = cooking.set_servings({"servings": 1})
     assert "물 끓여줘" in again.say  # 저장된 순서 그대로
 
 
@@ -119,7 +123,27 @@ def test_step_actions_when_not_cooking():
 
 def test_prompt_has_state():
     cooking.start_cooking({"recipe": "계란말이"})
+    cooking.set_servings({"servings": 2})
     prompt = build_system_prompt(
         {"today": "2026-11-30", "ingredients": [{"name": "우유", "expiry": None}], "cooking": cooking.as_context()}
     )
     assert "2026-11-30" in prompt and "우유" in prompt and "계란말이" in prompt and "confused" in prompt
+
+
+def test_servings_scale_amounts():
+    cooking.start_cooking({"recipe": "계란말이"})
+    start = cooking.set_servings({"servings": 1})
+    assert start.say.startswith("1인분으로 할게!") and "계란 두 개" in start.say
+
+
+@pytest.mark.parametrize("text, n", [
+    ("2인분", 2), ("두 명이서", 2), ("셋이서", 3), ("혼자 먹을 거야", 1), ("이인분", 2), ("네 명", 4), ("네", None),
+])
+def test_parse_servings(text, n):
+    assert cooking.parse_servings(text) == n
+
+
+def test_scale_step_words():
+    assert cooking.scale_step("냄비에 물 세 컵을 끓여줘.", 2) == "냄비에 물 여섯 컵을 끓여줘."
+    assert cooking.scale_step("물 세 컵", 0.5) == "물 한 컵 반"
+    assert cooking.scale_step("익으면 한쪽부터 말아줘.", 2) == "익으면 한쪽부터 말아줘."  # 한쪽은 양 아님

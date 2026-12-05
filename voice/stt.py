@@ -202,7 +202,9 @@ def listen(ptt: bool = True) -> str:
         if samples is None:
             return ""
         print("음성 분석 중...")
+        t0 = time.monotonic()
         text = transcribe(to_wav(samples))
+        print(f"(음성 인식 {time.monotonic() - t0:.1f}초)")
     except KeyboardInterrupt:
         raise
     except Exception as error:  # 마이크·네트워크 오류로 대화 안 끝나게

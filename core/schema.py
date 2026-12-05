@@ -72,7 +72,9 @@ _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
 
 
 def strip_emoji(text: str) -> str:
-    return re.sub(r"\s{2,}", " ", _EMOJI.sub("", text)).strip()
+    """이모지와 소리로 읽으면 이상한 기호 제거. 로컬 LLM 이 reply 끝에 "}))" 같은 JSON 조각을 섞은 적 있음."""
+    text = re.sub(r"[{}\[\]`]+|\)+\s*$", "", _EMOJI.sub("", text))
+    return re.sub(r"\s{2,}", " ", text).strip()
 
 
 def _strip_code_fence(text: str) -> str:
