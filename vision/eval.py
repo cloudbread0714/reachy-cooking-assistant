@@ -3,6 +3,7 @@
 준비: data/vision_samples/<정답 재료명>/*.jpg   (예: data/vision_samples/대파/1.jpg)
 실행: uv run python -m vision.eval
       uv run python -m vision.eval --limit 5     # 재료당 5장만 (무료 한도 아끼기)
+      uv run --group dl python -m vision.eval --cnn-hint   # 앱처럼 CNN 판단도 같이 넘김
 
 정답 판정: reply 에 정답 이름이 들어 있거나, add_ingredient 이름이 정답과 같으면 정답
           confused 로 다시 묻는 건 "보류" 로 따로 셈 (틀린 답보다 나음)
@@ -61,7 +62,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=0, help="재료당 최대 장수 (0 = 전부)")
     parser.add_argument("--delay", type=float, default=4.0, help="요청 사이 대기(초), 무료 한도 대비")
+    parser.add_argument("--cnn-hint", action="store_true", help="앱처럼 CNN 판단(vision_hint)을 같이 넘김")
     args = parser.parse_args()
+    if args.cnn_hint:
+        from vision import classifier
 
     if not SAMPLE_DIR.exists():
         raise SystemExit(f"{SAMPLE_DIR} 가 없어. data/vision_samples/<재료명>/*.jpg 로 사진 넣어줘")
@@ -76,6 +80,8 @@ def main() -> None:
             if image is None:
                 print(f"건너뜀 (못 읽음): {path}")
                 continue
+            if args.cnn_hint:
+                context["vision_hint"] = classifier.hint(image)
             try:
                 response = llm.ask(QUESTION, context, image)
             except Exception as error:  # 한 장 실패로 전체 측정 안 멈추게 (503 등)

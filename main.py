@@ -8,13 +8,14 @@
 
 import argparse
 import re
+from dataclasses import replace
 from datetime import date
 
 from core import llm
-from core.schema import Action
+from core.schema import Action, Response
 from robot.connection import connect
 from motion.emotions import EmotionPlayer
-from rag import embedding
+from rag import embedding, search
 from tools import cooking, ingredients, preferences
 from tools.dispatcher import dispatch
 from vision import classifier
@@ -54,6 +55,24 @@ def step_command(user_text: str) -> str | None:
     return None
 
 
+START_WORDS = ("만들어줘", "만들래", "만들자", "만들어볼래", "해줘", "할래", "하자", "요리하자", "시작")
+
+
+def known_recipe_start(user_text: str) -> str | None:
+    """"두부조림 만들어줘"처럼 레시피 목록에 있는 요리를 하자고 하면 그 이름 (LLM 안 거침).
+
+    로컬 LLM 이 목록에 있는 요리도 단계를 길게 지어내느라 15~25초 걸리고 서버 오류도 나서,
+    이름이 정확히 들어 있으면 코드가 바로 start_cooking. "만들 수 있어?" 같은 질문은 LLM 에 맡김
+    """
+    if cooking.as_context() is not None:
+        return None
+    text = _compact(user_text)
+    if not text.endswith(START_WORDS) or "수있" in text:
+        return None
+    names = sorted((r["name"] for r in search.load_recipes()), key=len, reverse=True)
+    return next((n for n in names if _compact(n) in text), None)
+
+
 def build_context() -> dict:
     return {
         "today": date.today().isoformat(),
@@ -72,6 +91,10 @@ def respond(user_text: str) -> tuple[str, str]:
     if step:
         result = dispatch(Action(name=step))
         return result.emotion or "nod", result.say or ""
+    recipe = known_recipe_start(user_text)
+    if recipe:
+        result = dispatch(Action(name="start_cooking", params={"recipe": recipe}))
+        return result.emotion or "excited", result.say or ""
 
     image = None
     if needs_vision(user_text):
@@ -83,9 +106,25 @@ def respond(user_text: str) -> tuple[str, str]:
         context["vision_hint"] = classifier.hint(image)  # 학습한 CNN 판단 (참고용, 없으면 None)
         if context["vision_hint"]:
             print(f"   [CNN] {context['vision_hint']}")
-    response = llm.ask(user_text, context, image)
+    response = drop_unasked_register(user_text, llm.ask(user_text, context, image))
     result = dispatch(response.action)
     return result.emotion or response.emotion, result.say or response.reply
+
+
+ASK_WORDS = ("뭐야", "뭐지", "뭔지", "뭘까", "뭐게", "무슨", "무엇")
+REGISTER_WORDS = ("등록", "넣어", "추가", "저장", "샀", "사왔", "받았", "기억해")
+
+
+def drop_unasked_register(user_text: str, response: Response) -> Response:
+    """"이거 뭐야?"처럼 묻기만 했는데 LLM 이 재료를 등록하면 그 action 은 버림.
+
+    로컬 LLM(gemma3:4b) 측정에서 사진 질문 2개 모두 묻기만 했는데 등록해 버림. 프롬프트 규칙에 더해 코드로 한 번 더 막음
+    """
+    action = response.action
+    if (action and action.name == "add_ingredient"
+            and any(w in user_text for w in ASK_WORDS) and not any(w in user_text for w in REGISTER_WORDS)):
+        return replace(response, action=None)
+    return response
 
 
 def turn(user_text: str, motion: EmotionPlayer) -> None:
@@ -109,6 +148,7 @@ def main() -> None:
 
     embedding.warm_up()  # 의미 검색 모델·벡터 DB 미리 로딩 (백그라운드)
     classifier.warm_up()  # 재료 분류 CNN 미리 로딩 (모델 있을 때만)
+    llm.warm_up()  # 로컬 LLM(Ollama) 미리 올림 (첫 질문 10초 → 1~2초)
     if not prepare_camera():
         print("⚠️ 카메라를 못 찾음. 사진 질문에는 카메라 확인 안내만 함 (.env 의 CAMERA_INDEX 확인)")
 
