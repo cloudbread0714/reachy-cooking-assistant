@@ -18,6 +18,7 @@ import shutil
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from core.config import DATA_DIR
 from vision.collect import DATASET_DIR
@@ -102,18 +103,28 @@ def clip_filter() -> None:
                 files.append(f)
             except Exception:
                 pass
-        if not files:
-            continue
-        emb = model.encode(images, convert_to_tensor=True, normalize_embeddings=True, batch_size=32)
-        probs = (100 * emb @ texts.T).softmax(-1).cpu().numpy()
         out = DATASET_DIR / label
         out.mkdir(parents=True, exist_ok=True)
-        kept = 0
-        for f, p in zip(files, probs):
-            if p.argmax() == i and p[i] > MIN_PROB:
-                shutil.copy(f, out / f"web_{f.name}")
-                kept += 1
-        print(f"{label}: {len(files)}장 → {kept}장 남김", flush=True)
+        keep: set[str] = set()
+        if files:
+            emb = model.encode(images, convert_to_tensor=True, normalize_embeddings=True, batch_size=32)
+            probs = (100 * emb @ texts.T).softmax(-1).cpu().numpy()
+            for f, p in zip(files, probs):
+                if p.argmax() == i and p[i] > MIN_PROB:
+                    shutil.copy(f, out / f"web_{f.name}")
+                    keep.add(f"web_{f.name}")
+        removed = remove_stale(out, keep)
+        print(f"{label}: {len(files)}장 → {len(keep)}장 남김 (예전 복사본 {removed}장 지움)", flush=True)
+
+
+def remove_stale(out: Path, keep: set[str]) -> int:
+    """이번에 안 남긴 web_ 복사본 지움. 직접 찍은 사진(web_ 아닌 것)은 그대로 둠."""
+    removed = 0
+    for f in out.glob("web_*"):
+        if f.name not in keep:
+            f.unlink()
+            removed += 1
+    return removed
 
 
 def main() -> None:
