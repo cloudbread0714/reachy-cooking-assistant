@@ -59,3 +59,24 @@ def test_all_emotions_execute_with_neutral_return() -> None:
         player.play(emotion)
         player.wait()
         assert mock_mini.goto_target.call_count >= 2
+
+
+def test_timeout_skips_frame_without_crashing() -> None:
+    # 시뮬레이터가 바쁘면 goto_target 이 TimeoutError → 감정 스레드가 죽지 않고 다음 동작으로
+    import threading
+
+    from motion import emotions
+
+    class _SlowMini:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def goto_target(self, **kwargs) -> None:
+            self.calls += 1
+            raise TimeoutError("Task did not complete in time.")
+
+    mini = _SlowMini()
+    player = emotions.EmotionPlayer.__new__(emotions.EmotionPlayer)
+    player.mini = mini
+    player._run_sequence("happy", threading.Event())
+    assert mini.calls == len(emotions.EMOTION_SEQUENCES["happy"]) + 1  # 중립 복귀까지 다 시도
