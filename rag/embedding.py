@@ -128,9 +128,15 @@ def similarities(query: str, recipes: list[dict[str, Any]]) -> dict[str, float]:
     if not enabled() or not query.strip() or not recipes:
         return {}
     try:
-        with _lock:
+        # 백그라운드 준비(warm_up) 중이면 기다리지 않고 키워드 검색만 쓰게 빈 결과
+        if not _lock.acquire(blocking=False):
+            log.info("의미 검색 준비 중 → 이번엔 키워드 검색만 사용")
+            return {}
+        try:
             col = _get_collection(recipes)
             res = col.query(query_embeddings=_embed([query]), n_results=len(recipes))
+        finally:
+            _lock.release()
         # Chroma 코사인 거리 = 1 - 유사도
         return {name: 1.0 - dist for name, dist in zip(res["ids"][0], res["distances"][0])}
     except ImportError:

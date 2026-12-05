@@ -77,3 +77,14 @@ def test_incomplete_cache_is_rebuilt(monkeypatch: pytest.MonkeyPatch, tmp_path) 
     col = embedding._get_collection(RECIPES)
     assert col.count() == len(RECIPES)
     assert col.metadata.get("fingerprint") == fp
+
+
+def test_similarities_skip_while_warming_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 워밍업이 잠금을 잡고 있으면 기다리지 않고 바로 빈 결과 (키워드 검색만)
+    monkeypatch.setenv("RAG_SEMANTIC", "1")
+    monkeypatch.setattr(embedding, "_failed", False)
+    called = []
+    monkeypatch.setattr(embedding, "_get_collection", lambda recipes: called.append(1))
+    with embedding._lock:
+        assert embedding.similarities("해장", RECIPES) == {}
+    assert called == []

@@ -56,3 +56,46 @@ def test_load_image_same_shape_for_bytes_and_path(tmp_path) -> None:
     path = tmp_path / "한글.jpg"
     buf.tofile(str(path))
     assert load_image(buf.tobytes()).shape == load_image(path).shape == (IMG_SIZE, IMG_SIZE, 3)
+
+
+class _FakeModel:
+    output_shape = (None, 3)
+
+
+def _fake_keras(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    keras = types.SimpleNamespace(models=types.SimpleNamespace(load_model=lambda path: _FakeModel()))
+    monkeypatch.setitem(sys.modules, "keras", keras)
+
+
+def _model_files(monkeypatch: pytest.MonkeyPatch, tmp_path, labels_text: str) -> None:
+    (tmp_path / "m.keras").write_bytes(b"x")
+    (tmp_path / "labels.json").write_text(labels_text, encoding="utf-8")
+    monkeypatch.setattr(classifier, "MODEL_PATH", tmp_path / "m.keras")
+    monkeypatch.setattr(classifier, "LABELS_PATH", tmp_path / "labels.json")
+    monkeypatch.setattr(classifier, "_model", None)
+    monkeypatch.setattr(classifier, "_labels", [])
+    monkeypatch.setattr(classifier, "_failed", False)
+    _fake_keras(monkeypatch)
+
+
+def test_broken_labels_leave_no_half_loaded_model(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    # 모델은 읽혔는데 라벨이 깨지면 모델도 안 남아야 다음 호출이 성공으로 착각 안 함
+    _model_files(monkeypatch, tmp_path, "{깨진 json")
+    assert classifier._load() is False
+    assert classifier._model is None and classifier._labels == []
+    assert classifier._load() is False  # 계속 꺼진 상태
+
+
+def test_label_count_must_match_model(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    _model_files(monkeypatch, tmp_path, '["간장", "대파"]')  # 모델 출력은 3개
+    assert classifier._load() is False
+    assert classifier._model is None
+
+
+def test_load_sets_model_and_labels_together(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    _model_files(monkeypatch, tmp_path, '["간장", "대파", "없음"]')
+    assert classifier._load() is True
+    assert classifier._labels == ["간장", "대파", "없음"]

@@ -42,8 +42,12 @@ def _load() -> bool:
         os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")  # TensorFlow 시작 로그 숨김
         import keras
 
-        _model = keras.models.load_model(MODEL_PATH)
-        _labels = json.loads(LABELS_PATH.read_text(encoding="utf-8"))
+        # 둘 다 읽고 맞는지 확인한 뒤에만 전역에 넣음 (라벨만 실패해서 반쪽 상태로 남지 않게)
+        model = keras.models.load_model(MODEL_PATH)
+        labels = json.loads(LABELS_PATH.read_text(encoding="utf-8"))
+        if not isinstance(labels, list) or len(labels) != model.output_shape[-1]:
+            raise ValueError(f"라벨 {len(labels) if isinstance(labels, list) else '?'}개가 모델 출력 수와 다름")
+        _model, _labels = model, [str(name) for name in labels]
         return True
     except Exception as e:  # TensorFlow 없음, 모델 파일 깨짐 등. 시연 중에 죽으면 안 됨
         _failed = True
