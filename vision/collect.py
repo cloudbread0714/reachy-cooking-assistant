@@ -22,6 +22,7 @@ from vision.camera import CAMERA_INDEX, MIN_SHARPNESS, preprocess, sharpness
 
 DATASET_DIR = DATA_DIR / "vision_dataset"
 INTERVAL_SEC = 0.15
+MAX_READ_FAILS = 60  # 연속 읽기 실패 약 3초(50ms x 60)면 카메라 끊긴 걸로 봄
 
 
 def main() -> None:
@@ -41,12 +42,21 @@ def main() -> None:
     recording = False
     last = 0.0
     skipped = 0
+    fails = 0
     window = "collect (space: start/stop, q: quit)"
     try:
         while True:
             ok, frame = cap.read()
             if not ok:
+                # 카메라 끊겨도 q/ESC 받고, 계속 실패하면 끝냄 (바쁜 루프 방지로 잠깐 쉼)
+                fails += 1
+                if fails >= MAX_READ_FAILS:
+                    print("카메라에서 사진을 계속 못 읽어서 종료함")
+                    break
+                if (cv2.waitKey(50) & 0xFF) in (ord("q"), 27):
+                    break
                 continue
+            fails = 0
             now = time.time()
             if recording and now - last >= INTERVAL_SEC:
                 last = now

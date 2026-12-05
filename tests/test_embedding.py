@@ -42,3 +42,38 @@ def test_semantic_cannot_revive_negated_recipes(monkeypatch: pytest.MonkeyPatch)
 def test_similarities_disabled_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAG_SEMANTIC", "0")
     assert embedding.similarities("두부 요리", search.load_recipes()) == {}
+
+
+def _chroma_env(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    chromadb = pytest.importorskip("chromadb")
+    monkeypatch.setattr(embedding, "DB_DIR", tmp_path)
+    monkeypatch.setattr(embedding, "_collection", None)
+    return chromadb.PersistentClient(path=str(tmp_path))
+
+
+RECIPES = [{"name": "두부조림", "tags": [], "ingredients": ["두부"]},
+           {"name": "계란말이", "tags": [], "ingredients": ["계란"]}]
+
+
+def test_failed_build_leaves_no_collection(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    # 모델 다운로드 실패 → 빈 컬렉션이 캐시로 남으면 안 됨
+    client = _chroma_env(monkeypatch, tmp_path)
+
+    def boom(texts):
+        raise RuntimeError("download failed")
+
+    monkeypatch.setattr(embedding, "_embed", boom)
+    with pytest.raises(RuntimeError):
+        embedding._get_collection(RECIPES)
+    assert embedding.COLLECTION not in [c.name if hasattr(c, "name") else c for c in client.list_collections()]
+
+
+def test_incomplete_cache_is_rebuilt(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    # fingerprint 는 맞는데 개수가 모자라면 다시 만듦
+    client = _chroma_env(monkeypatch, tmp_path)
+    fp = embedding._fingerprint(RECIPES)
+    client.create_collection(embedding.COLLECTION, metadata={"hnsw:space": "cosine", "fingerprint": fp})
+    monkeypatch.setattr(embedding, "_embed", lambda texts: [[1.0, 0.0]] * len(texts))
+    col = embedding._get_collection(RECIPES)
+    assert col.count() == len(RECIPES)
+    assert col.metadata.get("fingerprint") == fp

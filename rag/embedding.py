@@ -100,16 +100,24 @@ def _get_collection(recipes: list[dict[str, Any]]) -> Any:
     client = chromadb.PersistentClient(path=str(DB_DIR))
     try:
         col = client.get_collection(COLLECTION)
-        if col.metadata.get("fingerprint") == fp:
+        # fingerprint 는 다 넣은 뒤에만 기록됨. 개수까지 맞아야 완성된 캐시로 봄
+        if col.metadata.get("fingerprint") == fp and col.count() == len(recipes):
             _collection = col
             return col
         client.delete_collection(COLLECTION)
     except Exception:  # 처음이라 컬렉션 없음
         pass
 
-    col = client.create_collection(COLLECTION, metadata={"hnsw:space": "cosine", "fingerprint": fp})
+    # 모델 다운로드가 실패해도 빈 컬렉션이 안 남게 임베딩부터
     docs = [recipe_document(r) for r in recipes]
-    col.add(ids=[r["name"] for r in recipes], documents=docs, embeddings=_embed(docs))
+    embeddings = _embed(docs)
+    col = client.create_collection(COLLECTION, metadata={"hnsw:space": "cosine"})
+    try:
+        col.add(ids=[r["name"] for r in recipes], documents=docs, embeddings=embeddings)
+        col.modify(metadata={"fingerprint": fp})  # 거리 함수는 생성 때 정해져서 유지됨
+    except Exception:
+        client.delete_collection(COLLECTION)  # 반쯤 만든 컬렉션은 지움
+        raise
     _collection = col
     return col
 
