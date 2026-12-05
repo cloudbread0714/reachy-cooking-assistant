@@ -48,6 +48,8 @@ def build_system_prompt(context: dict) -> str:
     prefs = context.get("preferences") or {}
     has_prefs = bool(prefs.get("likes") or prefs.get("dislikes"))
     prefs_text = json.dumps(prefs, ensure_ascii=False) if has_prefs else "등록된 취향 없음"
+    hint = context.get("vision_hint")
+    vision_text = f"\n- 사진 분류 모델(CNN) 판단: {hint}" if hint else ""
 
     return f"""너는 부엌에서 같이 요리하는 작은 로봇 "리치"야. 요리 잘하는 다정한 친구처럼 말해.
 
@@ -126,6 +128,6 @@ JSON 하나만 출력해. 다른 글자는 쓰지 마.
 - 오늘: {context.get("today")}
 - 냉장고: {fridge}
 - 취향: {prefs_text}
-- 요리: {cooking_text}
+- 요리: {cooking_text}{vision_text}
 
 {VISION_RULES}"""

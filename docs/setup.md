@@ -54,6 +54,24 @@ MuJoCo 창에 로봇이 보이면 성공이에요. 시뮬레이터는 실행 중
 uv run pytest
 ```
 
+**딥러닝 기능 (선택)**
+
+설치 안 해도 앱은 예전처럼 돌아가요. 설치하면 아래 두 기능이 켜져요.
+
+```bash
+uv sync --group dl                                 # TensorFlow/Keras, sentence-transformers, Chroma (약 2GB)
+```
+
+- 레시피 의미 검색 (`rag/embedding.py`): ko-sbert 문장 임베딩 + Chroma 벡터 DB. 첫 실행 때 모델을 받아요 (약 440MB)
+  - 평가: `uv run --group dl python -m rag.eval_semantic` (키워드만 vs 하이브리드 Hit@3, MRR)
+- 재료 사진 분류 CNN (`vision/train_cnn.py`, `vision/classifier.py`): MobileNetV3Small 전이학습
+  1. 사진 모으기 (둘 중 하나, 섞어도 됨)
+     - 웹캠으로 직접: `uv run python -m vision.collect 간장` (스페이스바로 연속 촬영, 재료당 80~150장, 배경은 `없음`)
+     - 예시 데이터: `uv run --group dl python -m vision.fetch_examples` (Wikimedia Commons 사진 + CLIP 으로 엉뚱한 사진 거름)
+  2. 학습: `uv run --group dl python -m vision.train_cnn` (비교용 `--arch scratch`, 교차검증 `--kfold 5`)
+  3. 결과: `data/models/` 에 모델, 학습곡선, 혼동행렬, 정확도. 모델이 있으면 앱이 자동으로 씀
+- 끄기: `.env` 에 `RAG_SEMANTIC=0` / `VISION_CNN=0`
+
 ## 4. 문제 해결
 
 - **"No Reachy Mini Audio ... found" / "Cannot change resolution of Mujoco simulated camera"**

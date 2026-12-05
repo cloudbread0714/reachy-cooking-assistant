@@ -18,3 +18,7 @@ data/settings.json
 data/generated_recipes/
 data/last_capture.jpg
 data/vision_samples/
+data/vector_db/
+data/vision_dataset/
+data/vision_dataset_raw/
+data/models/
