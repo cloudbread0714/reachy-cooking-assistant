@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 from typing import Any
 
 from core.schema import EMOTIONS
+
+log = logging.getLogger(__name__)
 
 try:
     from reachy_mini.utils import create_head_pose
@@ -139,6 +142,13 @@ class EmotionPlayer:
             self._move_to_keyframe(NEUTRAL_KEYFRAME)
 
     def _move_to_keyframe(self, frame: Keyframe) -> None:
+        """시뮬레이터가 막 켜져서 바쁘면 goto_target 이 시간 초과남. 스레드가 죽지 않게 그 동작만 건너뜀."""
+        try:
+            self._goto_keyframe(frame)
+        except TimeoutError:
+            log.warning("모션 시간 초과, 이 동작은 건너뜀")
+
+    def _goto_keyframe(self, frame: Keyframe) -> None:
         """단일 키프레임을 Reachy Mini 타깃 명령으로 변환해 실행한다."""
         if self.mini is None:
             return
